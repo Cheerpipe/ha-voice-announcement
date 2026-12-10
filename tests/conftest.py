@@ -8,15 +8,15 @@ import struct
 import wave
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.voice_announcement.const import DOMAIN
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Load the integration from custom_components."""
-    return
+@pytest.fixture
+def hass_config_dir(hass_tmp_config_dir: str) -> str:
+    """Keep the recordings made by the tests out of the repository."""
+    return hass_tmp_config_dir
 
 
 @pytest.fixture

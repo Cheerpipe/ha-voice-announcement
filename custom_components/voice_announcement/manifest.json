@@ -1,6 +1,10 @@
 {
   "domain": "voice_announcement",
   "name": "Voice Announcement",
+  "categories": [
+    "messaging_notifications",
+    "media_entertainment.speakers_audio"
+  ],
   "codeowners": [
     "@Cheerpipe"
   ],
@@ -16,5 +20,5 @@
   "issue_tracker": "https://github.com/Cheerpipe/ha-voice-announcement/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.7.0"
+  "version": "0.7.1"
 }

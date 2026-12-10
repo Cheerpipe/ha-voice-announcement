@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
@@ -34,3 +35,8 @@ class VoiceAnnouncementEntity(Entity):
         self.async_on_remove(
             async_dispatcher_connect(self.hass, SIGNAL_ACTIVITY_UPDATED, self.async_write_ha_state)
         )
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Let Home Assistant rename the entity in place: nothing here uses its own id."""
+        super().async_entity_id_changed(old_entity_id)

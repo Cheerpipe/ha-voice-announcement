@@ -1,6 +1,6 @@
 [project]
 name = "voice-announcement"
-version = "0.7.0"
+version = "0.7.1"
 requires-python = ">=3.14"
 
 [tool.ruff]
@@ -17,5 +17,8 @@ combine-as-imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# Home Assistant has to alias httpx before respx imports it.
+addopts = "-p no:respx"
+pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"

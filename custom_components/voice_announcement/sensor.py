@@ -286,6 +286,11 @@ class RecordingsTodaySensor(VoiceAnnouncementEntity, SensorEntity):
         )
 
     @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Let Home Assistant rename the entity in place: nothing here uses its own id."""
+        super().async_entity_id_changed(old_entity_id)
+
+    @callback
     def _midnight(self, _now: datetime) -> None:
         self.async_write_ha_state()
 

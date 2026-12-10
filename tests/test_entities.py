@@ -10,9 +10,10 @@ import aiohttp
 from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.core import ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     async_capture_events,
     async_fire_time_changed,
     async_mock_service,
@@ -81,6 +82,27 @@ async def test_entities_start_idle(hass, setup_integration) -> None:
     assert hass.states.get("button.voice_announcement_delete_last_recording").state == (
         "unavailable"
     )
+
+
+@pytest.mark.parametrize(
+    "entity_id",
+    [
+        STATUS,
+        "sensor.voice_announcement_recordings_today",
+        "event.voice_announcement_recording",
+    ],
+)
+async def test_entities_are_renamed_in_place(hass, setup_integration, entity_id) -> None:
+    """Changing an entity id does not remove and add the entity again."""
+    new_entity_id = f"{entity_id}_renamed"
+    with patch(
+        "custom_components.voice_announcement.entity.VoiceAnnouncementEntity.async_added_to_hass"
+    ) as added:
+        er.async_get(hass).async_update_entity(entity_id, new_entity_id=new_entity_id)
+        await hass.async_block_till_done()
+    added.assert_not_called()
+    assert hass.states.get(entity_id) is None
+    assert hass.states.get(new_entity_id) is not None
 
 
 async def test_missing_ffmpeg_is_reported(hass, setup_integration) -> None:

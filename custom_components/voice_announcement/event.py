@@ -54,6 +54,11 @@ class VoiceAnnouncementEvent(VoiceAnnouncementEntity, EventEntity):
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_EVENT, self._handle))
 
     @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Let Home Assistant rename the entity in place: nothing here uses its own id."""
+        super().async_entity_id_changed(old_entity_id)
+
+    @callback
     def _handle(self, category: str, event_type: str, data: dict[str, Any]) -> None:
         if category != self._category:
             return
