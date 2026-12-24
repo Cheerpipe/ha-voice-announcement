@@ -89,6 +89,8 @@ const PLAYBACK_OVERRUN_MS = 5000;
 // automatic gain brings a normal voice up to between -25 and -7.
 const LEVEL_MIN_DB = -50;
 const LEVEL_MAX_DB = -5;
+// How much quieter a voice is without that automatic gain.
+const RAW_LEVEL_OFFSET_DB = 15;
 // Above 1, sets loud sounds further apart from quiet ones.
 const LEVEL_CURVE = 1.5;
 // The glow rises quickly with the voice and falls more slowly, so it doesn't flicker.
@@ -653,6 +655,13 @@ function escapeHtml(value) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+// Safari on a Mac takes over a second to start its voice processing, and it can only be turned off
+// as a whole, through echo cancellation. The integration levels those recordings instead.
+function recordsRawAudio() {
+  const supported = navigator.mediaDevices?.getSupportedConstraints?.() || {};
+  return Boolean(supported.echoCancellation) && !supported.autoGainControl && !navigator.maxTouchPoints;
 }
 
 function sleep(ms) {
@@ -2780,7 +2789,7 @@ class VoiceAnnouncementCard extends HTMLElement {
     const constraints = {
       audio: {
         channelCount: 1,
-        echoCancellation: true,
+        echoCancellation: !recordsRawAudio(),
         noiseSuppression: true,
         autoGainControl: true,
         sampleRate: 24000,
@@ -2905,6 +2914,7 @@ class VoiceAnnouncementCard extends HTMLElement {
     }
 
     const samples = new Float32Array(this._analyserNode.fftSize);
+    const minDecibels = LEVEL_MIN_DB - (recordsRawAudio() ? RAW_LEVEL_OFFSET_DB : 0);
     let level = 0;
     let halo = 0;
     let lastFrame = performance.now();
@@ -2919,7 +2929,7 @@ class VoiceAnnouncementCard extends HTMLElement {
       this._analyserNode.getFloatTimeDomainData(samples);
       const power = samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length;
       const decibels = 10 * Math.log10(power || Number.MIN_VALUE);
-      const loudness = (decibels - LEVEL_MIN_DB) / (LEVEL_MAX_DB - LEVEL_MIN_DB);
+      const loudness = (decibels - minDecibels) / (LEVEL_MAX_DB - LEVEL_MIN_DB);
       const target = Math.min(1, Math.max(0, loudness)) ** LEVEL_CURVE;
       const now = performance.now();
       const follow = (value, attack, release) =>
@@ -3091,6 +3101,7 @@ class VoiceAnnouncementCard extends HTMLElement {
       formData.append("play", "true");
       formData.append("announce", String(this._config.announce !== false));
     }
+    formData.append("raw_audio", String(recordsRawAudio()));
     formData.append("client_timings", JSON.stringify(this._timings || {}));
     formData.append("file", blob, `announcement.${this._extensionForMime(mimeType)}`);
     formData.append("mime_type", mimeType);

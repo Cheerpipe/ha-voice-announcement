@@ -76,9 +76,9 @@ def slow_conversion():
     release = asyncio.Event()
     real_convert = ffmpeg_module.async_convert_audio
 
-    async def convert(*args):
+    async def convert(*args, **kwargs):
         await release.wait()
-        return await real_convert(*args)
+        return await real_convert(*args, **kwargs)
 
     with patch.object(upload_module, "async_convert_audio", convert):
         yield release

@@ -242,6 +242,10 @@ async def async_finalize_recording_upload(
             activity.async_processing_started(recording_id, entity_ids)
 
         policy = resolve_audio_policy(_parse_audio_policy_value(metadata.get("audio_policy")))
+        raw_audio = _parse_flag(metadata.get("raw_audio"))
+        if raw_audio and policy["transcoding"] == "auto":
+            # Leveling the voice is part of the conversion.
+            policy["transcoding"] = "always"
         declared_mime_type = normalize_mime_type(metadata.get("mime_type"))
         _LOGGER.debug(
             "Parsed Voice Announcement upload metadata (%s)",
@@ -269,7 +273,9 @@ async def async_finalize_recording_upload(
             # The conversion doesn't wait for the validation. The result only leaves the temporary
             # directory if the upload turns out to be valid.
             target = policy["transcode_target"]
-            conversion = asyncio.create_task(async_convert_audio(temp_path, converted_path, target))
+            conversion = asyncio.create_task(
+                async_convert_audio(temp_path, converted_path, target, level_voice=raw_audio)
+            )
             if activity is not None and context is not None and _parse_flag(metadata.get("play")):
                 extension = _safe_extension(target["extension"])
                 store.pending[recording_id] = PendingRecording(
@@ -448,7 +454,7 @@ async def async_finalize_recording_upload(
             media_path = store.build_media_file_path(recording_id, media_extension)
             if conversion is None:
                 conversion = asyncio.create_task(
-                    async_convert_audio(temp_path, converted_path, target)
+                    async_convert_audio(temp_path, converted_path, target, level_voice=raw_audio)
                 )
             try:
                 converted_duration = await conversion
@@ -548,6 +554,7 @@ async def async_finalize_recording_upload(
                 duration=duration,
                 reported_duration=_parse_float(metadata.get("duration"), 0.0),
                 early_playback=early_playback is not None,
+                raw_audio=raw_audio,
                 **client_timings,
             ),
         )

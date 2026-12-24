@@ -15,6 +15,9 @@ from .exceptions import AudioConversionError, AudioProbeError, FFmpegUnavailable
 
 _LOGGER = logging.getLogger(__name__)
 
+# For voices recorded without the browser's noise reduction and automatic gain.
+_LEVEL_VOICE_FILTER = "highpass=f=80,afftdn=nr=12:nf=-50:tn=1,loudnorm=I=-16:TP=-1.5:LRA=11"
+
 
 def find_ffmpeg() -> str | None:
     """Return the ffmpeg executable path if available."""
@@ -102,9 +105,21 @@ async def async_probe_audio(input_path: Path) -> dict[str, Any] | None:
 
 
 async def async_convert_audio(
-    input_path: Path, output_path: Path, target: dict[str, Any]
+    input_path: Path, output_path: Path, target: dict[str, Any], *, level_voice: bool = False
 ) -> float | None:
     """Normalize an audio file to the requested output target and return its duration."""
+    if level_voice:
+        try:
+            return await _async_convert(input_path, output_path, target, _LEVEL_VOICE_FILTER)
+        except AudioConversionError as err:
+            # Some ffmpeg builds lack these filters, and a quiet message is better than none.
+            _LOGGER.warning("Could not level a Voice Announcement recording: %s", err)
+    return await _async_convert(input_path, output_path, target)
+
+
+async def _async_convert(
+    input_path: Path, output_path: Path, target: dict[str, Any], audio_filter: str | None = None
+) -> float | None:
     ffmpeg = find_ffmpeg()
     if ffmpeg is None:
         raise FFmpegUnavailableError("ffmpeg executable was not found")
@@ -148,6 +163,8 @@ async def async_convert_audio(
         "-b:a",
         str(target["bitrate"]),
     ]
+    if audio_filter:
+        command.extend(["-af", audio_filter])
     movflags = target.get("movflags")
     if movflags:
         command.extend(["-movflags", str(movflags)])
