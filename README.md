@@ -317,9 +317,10 @@ These work from UIX, card-mod, or a theme:
 | `--voice-announcement-button-size`, `-button-size-horizontal`, `-button-size-wide`, `-button-size-composer` | Button size per layout. For `wide` and `tabs` it's the height. |
 | `--voice-announcement-button-icon-size`, `-button-icon-size-horizontal` | Icon size. |
 | `--voice-announcement-button-border`, `-button-border-radius`, `-button-shadow`, `-button-image` | Button shape and decoration. |
-| `--voice-announcement-button-recording-animation`, `-pulse-size` | The glow around the button while recording: your own animation instead of the one that follows your voice (`none` removes it), and its size at full volume. |
+| `--voice-announcement-button-recording-animation` | Your own animation around the button while recording, instead of the glow and the halo that follow your voice (`none` removes them). |
+| `--voice-announcement-pulse-size`, `-halo-size` | How far the glow and the halo behind it reach at full volume (`0px` removes the halo). |
 | `--voice-announcement-center-pulse-color`, `-center-pulse-opacity`, `-center-pulse-display-recording` | The glow inside the button (`none` hides it). |
-| `--voice-announcement-level` | Read only: the microphone level, from `0` to `1`, set on `.record-button` while recording. Use it in your own styles. |
+| `--voice-announcement-level`, `-halo-level` | Read only: the microphone level, from `0` to `1`, set on `.record-button` while recording. The second one fades slowly after you stop talking. Use them in your own styles. |
 | `--voice-announcement-label-color`, `-label-font-size`, `-label-font-weight` | Status text. |
 | `--voice-announcement-timer-color`, `-timer-font-size`, `-timer-display` | Secondary line. |
 | `--voice-announcement-card-padding`, `-card-gap`, `-section-gap` | Spacing. |

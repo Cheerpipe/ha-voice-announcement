@@ -82,6 +82,9 @@ const LEVEL_CURVE = 1.5;
 // The glow rises quickly with the voice and falls more slowly, so it doesn't flicker.
 const LEVEL_ATTACK_MS = 40;
 const LEVEL_RELEASE_MS = 120;
+// The halo behind it swells with the voice and lingers, fading out slowly in the silences.
+const HALO_ATTACK_MS = 90;
+const HALO_RELEASE_MS = 700;
 const PLAYBACK_STATUS_PADDING_MS = 500;
 const ERROR_STATUS_MS = 5000;
 const CANCEL_SLIDE_PX = 24;
@@ -740,12 +743,15 @@ const BUTTON_STYLES = `
     transform: scale(0.96);
   }
 
-  /* Paused, with the microphone level (0 to 1) choosing the point of the animation to show. */
+  /* Paused, with the microphone level (0 to 1) choosing the point of each animation to show.
+     Both draw shadows, which are added together: the glow and, behind it, the halo. */
   .record-button.recording.metered {
     animation: var(
       --voice-announcement-button-recording-animation,
-      voice-announcement-level 1s linear calc(var(--voice-announcement-level, 0) * -1s) both paused
+      voice-announcement-level 1s linear calc(var(--voice-announcement-level, 0) * -1s) both paused,
+      voice-announcement-halo 1s linear calc(var(--voice-announcement-halo-level, 0) * -1s) both paused
     );
+    animation-composition: replace, add;
   }
 
   .record-button:disabled {
@@ -821,6 +827,29 @@ const BUTTON_STYLES = `
     }
   }
 
+  /* Loses its color faster than its size, so it dissolves instead of shrinking back. */
+  @keyframes voice-announcement-halo {
+    from {
+      box-shadow:
+        0 0 0 0 color-mix(in srgb, var(--voice-announcement-active-color) 0%, transparent),
+        0 0 0 0 color-mix(in srgb, var(--voice-announcement-active-color) 0%, transparent);
+    }
+    40% {
+      box-shadow:
+        0 0 0 calc(var(--voice-announcement-halo-size, 20px) * 0.33)
+          color-mix(in srgb, var(--voice-announcement-active-color) 17%, transparent),
+        0 0 0 calc(var(--voice-announcement-halo-size, 20px) * 0.6)
+          color-mix(in srgb, var(--voice-announcement-active-color) 14%, transparent);
+    }
+    to {
+      box-shadow:
+        0 0 0 calc(var(--voice-announcement-halo-size, 20px) * 0.55)
+          color-mix(in srgb, var(--voice-announcement-active-color) 26%, transparent),
+        0 0 0 var(--voice-announcement-halo-size, 20px)
+          color-mix(in srgb, var(--voice-announcement-active-color) 22%, transparent);
+    }
+  }
+
   @keyframes voice-announcement-center-level {
     from {
       opacity: 0;
@@ -866,6 +895,16 @@ const CARD_CSS = `
     box-sizing: border-box;
     height: 100%;
     overflow: hidden;
+  }
+
+  /* Lets the halo reach a little past the edge of the card, about the gap between cards. */
+  :host([state="recording"]) ha-card {
+    overflow: visible;
+  }
+
+  /* Drawn over the halo, not under it. */
+  :is(.text-zone, .cancel-button, .targets-section) {
+    position: relative;
   }
 
   .container {
@@ -1810,6 +1849,7 @@ const BADGE_CSS = `
       var(--voice-announcement-active-color)
     );
     --voice-announcement-pulse-size: 10px;
+    --voice-announcement-halo-size: 14px;
   }
 
   ${BUTTON_STYLES}
@@ -2804,6 +2844,7 @@ class VoiceAnnouncementCard extends HTMLElement {
 
     const samples = new Float32Array(this._analyserNode.fftSize);
     let level = 0;
+    let halo = 0;
     let lastFrame = performance.now();
     const update = () => {
       this._levelFrame = requestAnimationFrame(update);
@@ -2819,10 +2860,13 @@ class VoiceAnnouncementCard extends HTMLElement {
       const loudness = (decibels - LEVEL_MIN_DB) / (LEVEL_MAX_DB - LEVEL_MIN_DB);
       const target = Math.min(1, Math.max(0, loudness)) ** LEVEL_CURVE;
       const now = performance.now();
-      const smoothing = target > level ? LEVEL_ATTACK_MS : LEVEL_RELEASE_MS;
-      level += (target - level) * (1 - Math.exp((lastFrame - now) / smoothing));
+      const follow = (value, attack, release) =>
+        value + (target - value) * (1 - Math.exp((lastFrame - now) / (target > value ? attack : release)));
+      level = follow(level, LEVEL_ATTACK_MS, LEVEL_RELEASE_MS);
+      halo = follow(halo, HALO_ATTACK_MS, HALO_RELEASE_MS);
       lastFrame = now;
       this._button.style.setProperty("--voice-announcement-level", level.toFixed(3));
+      this._button.style.setProperty("--voice-announcement-halo-level", halo.toFixed(3));
     };
     this._levelFrame = requestAnimationFrame(update);
   }
@@ -2832,6 +2876,7 @@ class VoiceAnnouncementCard extends HTMLElement {
     this._levelFrame = undefined;
     this._button?.classList.remove("metered");
     this._button?.style.removeProperty("--voice-announcement-level");
+    this._button?.style.removeProperty("--voice-announcement-halo-level");
   }
 
   _cleanupAudioGraph() {
