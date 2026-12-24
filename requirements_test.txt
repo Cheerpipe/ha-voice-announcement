@@ -1,3 +1,6 @@
-pytest-homeassistant==2026.12.1
-home-assistant-frontend==20261125.5
+# Use the dependency versions Home Assistant ships with. Without them pip installs newer
+# ones that break its test fixtures. Keep the version here and below in step.
+-c https://raw.githubusercontent.com/home-assistant/core/2026.12.3/homeassistant/package_constraints.txt
+pytest-homeassistant==2026.12.3
+home-assistant-frontend==20261125.7
 ruff
