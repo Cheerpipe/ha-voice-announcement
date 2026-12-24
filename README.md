@@ -9,15 +9,16 @@
 
 Talk to your house. Press a button on your dashboard and say something, or type a message, and it plays on the speakers you picked: one room, a few of them, or the whole home.
 
-<img src="docs/images/layouts.jpg" alt="The four Voice Announcement layouts" width="620">
+<img src="docs/images/layouts.jpg" alt="The Voice Announcement layouts and speaker styles" width="620">
 
 ## What you get
 
 - **A dashboard card and a badge** that record a voice message from any browser or the Home Assistant app.
 - **Typed messages and quick messages.** Add a text-to-speech engine and the same card also reads typed messages aloud. Save the phrases you use most, with an icon if you like, and send them with one tap.
-- **Four layouts:** a tile, a large vertical button for popups, a message box like Assist, and voice/text tabs.
-- **One speaker or many.** List several speakers and the card shows chips to choose where the message goes, with an *All* shortcut. You can allow several at once or only one at a time, and give each speaker its own name, icon, and color.
+- **Five layouts:** a tile, a large vertical button for popups, a wide button, a message box like Assist, and voice/text tabs.
+- **One speaker or many.** List several speakers and the card lets you choose where the message goes, as a row, a grid, a bar or a menu, with an *All* shortcut. You can allow several at once or only one at a time, and give each speaker its own name, icon, and color.
 - **Hold to talk or tap to talk.** Keyboard friendly, too: hold Space or Enter, and press Enter to send text.
+- **Changed your mind?** Cancel a recording before it's sent.
 - **Announcement mode.** On speakers that support it, music is lowered during the message and resumes afterwards.
 - **Plays on almost anything.** Recordings are converted to MP3 by default, so HomePods, Google and Nest speakers, Sonos, Music Assistant players and most other media players can play them.
 - **Restyle everything** with [UIX](https://github.com/Lint-Free-Technology/uix), card-mod, or CSS variables.
@@ -70,6 +71,7 @@ entities:
 | --- | --- | --- |
 | `horizontal` | A tile card: button beside the text. With text-to-speech, a keyboard button opens the message box. | Compact dashboards. |
 | `vertical` | A large button on top, with the message box below. | Popups and phones. |
+| `wide` | A wide button with the status inside, between the speakers and the message box. | Wall tablets, and talking more than typing. |
 | `composer` | One message box with the mic beside it, like Assist. The mic turns into a send button as you type. | Talking and typing equally. |
 | `tabs` | *Voice* and *Text* tabs. | Keeping voice and text apart. |
 
@@ -77,7 +79,7 @@ entities:
 
 ### Choosing between several speakers
 
-Give the card a list of speakers and it shows a chip for each one, in the same order. Tap the chips to decide where the next message goes. The card remembers your choice on each device.
+Give the card a list of speakers and it shows them all, in the same order. Tap them to decide where the next message goes. The card remembers your choice on each device.
 
 ```yaml
 type: custom:voice-announcement-card
@@ -92,13 +94,26 @@ entities:
 selection_mode: multiple   # or "single" to allow only one speaker at a time
 ```
 
-Each speaker can be just its entity id or have a `name`, `icon`, and `color` of its own. The color tints the chip when it's selected. In the editor, drag the speakers to change their order and use the pencil to customize one.
+Each speaker can be just its entity id or have a `name`, `icon`, and `color` of its own. The color tints the speaker when it's selected. In the editor, drag the speakers to change their order and use the pencil to customize one.
 
-With `selection_mode: multiple` you also get an **All** chip. With `single`, picking a speaker replaces the previous one.
+With `selection_mode: multiple` you also get an **All** button. With `single`, picking a speaker replaces the previous one.
+
+`target_style` changes how the speakers look. Every style works in every layout:
+
+| Style | Looks like | Used by default in |
+| --- | --- | --- |
+| `row` | One line of chips that slides sideways. | `horizontal`, `composer`, `tabs` |
+| `grid` | Buttons in columns, all in sight. | `vertical` |
+| `segmented` | A bar with an icon over each name. | `wide` |
+| `menu` | One line with the current choice that opens a list. The most compact with many speakers. | – |
+
+### Canceling a recording
+
+While you record, a trash button appears beside the record button. With `recording_mode: toggle`, tap it. With `hold`, slide your finger onto it and let go. On a keyboard, press Escape. Nothing is sent.
 
 ### Typed messages and quick messages
 
-Choose a text-to-speech engine in **Text to speech** and the card gets a message box. Quick messages appear as chips you can send with one tap; give them an icon if you like, and drag them in the editor to change their order.
+Choose a text-to-speech engine in **Text to speech** and the card gets a message box. Quick messages appear in a line that slides sideways, and you send them with one tap; give them an icon if you like, and drag them in the editor to change their order.
 
 ```yaml
 type: custom:voice-announcement-card
@@ -176,20 +191,22 @@ tap_action:
 
 ### Badge
 
-The badge is a compact round button for the top of a view. It records voice and plays on every speaker in its list.
+The badge is a compact round button for the top of a view. It records voice and plays on every speaker in its list. Turn on `show_text` to see the speaker and what's happening beside the icon, like the built-in badges.
 
 ```yaml
 type: custom:voice-announcement-badge
 entities:
   - media_player.kitchen
+show_text: true   # optional
 ```
 
 ## Options
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `entities` | required | The speakers, in chip order. Each item is an entity id or has `entity`, `name`, `icon`, and `color`. The older `entity_id` (one id or a list) still works. |
-| `layout` | `horizontal` | `horizontal`, `vertical`, `composer`, or `tabs`. See [Layouts](#layouts). |
+| `entities` | required | The speakers, in the order they're shown. Each item is an entity id or has `entity`, `name`, `icon`, and `color`. The older `entity_id` (one id or a list) still works. |
+| `layout` | `horizontal` | `horizontal`, `vertical`, `wide`, `composer`, or `tabs`. See [Layouts](#layouts). |
+| `target_style` | depends on the layout | How the speakers look: `row`, `grid`, `segmented`, or `menu`. See [Choosing between several speakers](#choosing-between-several-speakers). |
 | `recording_mode` | `hold` | `hold` records while you hold the button. `toggle` starts with one tap and sends with the next. |
 | `selection_mode` | `multiple` | With several speakers: `multiple` lets you pick any combination, `single` only one at a time. |
 | `tts_engine` | – | A text-to-speech entity, such as `tts.home_assistant_cloud`. Turns on typed and quick messages. |
@@ -198,9 +215,10 @@ entities:
 | `tts_cache` | `true` | Reuses the generated audio when the same message is sent again, so it plays sooner. |
 | `quick_messages` | – | Phrases to send with one tap. Each item is a text or has `message` and `icon`. |
 | `active_color` | `red` | A Home Assistant color name (such as `blue` or `primary`) or a hex color. |
-| `microphone_icon` | `mdi:microphone` | Icon shown while idle and recording. |
-| `speaker_icon` | `mdi:volume-high` | Icon shown while sending and playing. |
+| `microphone_icon` | `mdi:microphone` | Icon shown while idle, and while recording with `hold`. With `toggle`, a send icon is shown while recording. |
+| `speaker_icon` | `mdi:volume-high` | Icon shown while playing. |
 | `show_timer` | `true` | Shows the recording time and the selected speakers below the status. |
+| `show_text` | `false` | Badge only: shows the speaker and the status beside the icon. |
 | `max_duration` | `30` | Recording stops automatically after this many seconds (the server accepts up to 120). |
 | `min_duration` | `0.5` | Shorter recordings are discarded, so accidental taps aren't sent. |
 | `auto_play` | `true` | Plays the recording as soon as it's uploaded. |
@@ -224,7 +242,7 @@ For HomePods, try `input_profile: safari`, `output_profile: homepod`, `transcodi
 
 ## Styling with UIX
 
-Every part of the card can be restyled with [UIX](https://github.com/Lint-Free-Technology/uix). All four layouts share the same elements, so a style works whichever layout you pick. Styles go under `uix: style:`; `:host` is the card itself and `ha-card` its frame. card-mod works the same way under `card_mod: style:`.
+Every part of the card can be restyled with [UIX](https://github.com/Lint-Free-Technology/uix). All five layouts share the same elements, so a style works whichever layout you pick, and the card's own styles always give way to yours: you don't need `!important`. Styles go under `uix: style:`; `:host` is the card itself and `ha-card` its frame. card-mod works the same way under `card_mod: style:`.
 
 ```yaml
 type: custom:voice-announcement-card
@@ -237,6 +255,9 @@ uix:
     ha-card {
       --voice-announcement-active-color: var(--purple-color);
       border-radius: 24px;
+    }
+    .target {
+      border-radius: 999px;
     }
     .quick-message {
       background: color-mix(in srgb, var(--purple-color) 14%, transparent);
@@ -252,16 +273,22 @@ uix:
 | Selector | Element |
 | --- | --- |
 | `ha-card` | The card frame. |
-| `.container` | Grid holding everything. Has `.layout-horizontal`, `.layout-vertical`, `.layout-composer`, or `.layout-tabs`. |
+| `.container` | Grid holding everything. Has `.layout-horizontal`, `.layout-vertical`, `.layout-wide`, `.layout-composer`, or `.layout-tabs`. |
 | `.tabs`, `.tab`, `.tab[aria-selected="true"]` | The *Voice* and *Text* tabs. |
 | `.button-frame`, `.record-button`, `.record-button ha-icon`, `.center-pulse` | The record button, its icon, and the glow while recording. |
-| `.text-zone`, `.status`, `.timer` | Status text and the secondary line (timer or speakers). |
+| `.text-zone`, `.status`, `.timer` | Status text and the secondary line (timer or speakers). In `wide` and `tabs` they're inside the record button. |
+| `.cancel-button` | The button that discards the recording. |
 | `.compose-toggle` | Keyboard button of the horizontal layout. |
-| `.targets`, `.target`, `.target[aria-pressed="true"]`, `.target[data-target="media_player.kitchen"]`, `.target-icon` | Speaker chips, the selected ones, one specific speaker, and its icon. |
-| `.quick`, `.quick-message`, `.quick-message ha-icon` | Quick message chips and their icons. |
-| `.composer`, `.message`, `.send-button` | Message box, text field, and send button. |
+| `.targets-section` | Everything about the speakers. Has `.style-row`, `.style-grid`, `.style-segmented`, or `.style-menu`. |
+| `.targets-header`, `.section-label`, `.select-all` | The line above the grid, its title, and the *All* button. |
+| `.targets-menu`, `.menu-icon`, `.menu-label`, `.menu-value`, `.menu-arrow` | The line that opens the menu. |
+| `.targets`, `.target`, `.target[aria-pressed="true"]`, `.target[data-target="media_player.kitchen"]` | The speakers, the selected ones, and one specific speaker (`*` is *All*). |
+| `.target-icon`, `.target-name`, `.check` | The icon, name, and check mark of a speaker. |
+| `.message-box` | The box around the text field and the quick messages. |
+| `.composer`, `.message`, `.send-button` | The line you type in, its text field, and the send button. |
+| `.quick`, `.quick-message`, `.quick-message ha-icon` | Quick messages and their icons. |
 
-Every element also has a `part` with the same name (for example `part="send"`), and the badge uses `.record-button` too.
+Most elements also have a `part` (for example `part="send"`). The badge uses `.record-button` too, with `.label` and `.content` for its text.
 
 ### States
 
@@ -270,7 +297,9 @@ The card reflects what it's doing as attributes on `:host`, so you can style eac
 | Attribute | Values |
 | --- | --- |
 | `state` | `idle`, `starting`, `recording`, `uploading`, `playing`, `error`, `done` |
-| `layout` | `horizontal`, `vertical`, `composer`, `tabs` |
+| `layout` | `horizontal`, `vertical`, `wide`, `composer`, `tabs` |
+| `target-style` | `row`, `grid`, `segmented`, `menu` |
+| `recording-mode` | `hold`, `toggle` |
 | `tab` | `voice`, `text` (tabs layout) |
 | `has-tts`, `has-quick`, `has-targets`, `has-text`, `composing` | Present when text-to-speech is set, there are quick messages, there are several speakers, the message box has text, or the horizontal message box is open. |
 
@@ -283,9 +312,9 @@ These work from UIX, card-mod, or a theme:
 | Variable | Changes |
 | --- | --- |
 | `--voice-announcement-active-color` | Main color (overrides `active_color`). |
-| `--voice-announcement-button-color` / `-button-color-recording` | Button background while idle / while active. |
-| `--voice-announcement-button-icon-color` / `-button-icon-color-active` | Icon color while idle / while active. |
-| `--voice-announcement-button-size`, `-button-size-horizontal`, `-button-size-composer` | Button size per layout. |
+| `--voice-announcement-button-color`, `-button-color-recording`, `-button-color-playing` | Button background while idle, recording, and sending or playing. |
+| `--voice-announcement-button-icon-color`, `-button-icon-color-active`, `-button-icon-color-playing` | Icon color while idle, recording, and sending or playing. |
+| `--voice-announcement-button-size`, `-button-size-horizontal`, `-button-size-wide`, `-button-size-composer` | Button size per layout. For `wide` and `tabs` it's the height. |
 | `--voice-announcement-button-icon-size`, `-button-icon-size-horizontal` | Icon size. |
 | `--voice-announcement-button-border`, `-button-border-radius`, `-button-shadow`, `-button-image` | Button shape and decoration. |
 | `--voice-announcement-button-recording-animation`, `-pulse-size` | The pulse around the button while recording. |
@@ -293,14 +322,14 @@ These work from UIX, card-mod, or a theme:
 | `--voice-announcement-label-color`, `-label-font-size`, `-label-font-weight` | Status text. |
 | `--voice-announcement-timer-color`, `-timer-font-size`, `-timer-display` | Secondary line. |
 | `--voice-announcement-card-padding`, `-card-gap`, `-section-gap` | Spacing. |
-| `--voice-announcement-targets-justify`, `-chip-border-radius`, `-target-color` | Speaker chips (`-target-color` is set per speaker by its `color`). |
-| `--voice-announcement-quick-background`, `-quick-border-radius`, `-quick-justify`, `-quick-icon-color` | Quick message chips. |
+| `--voice-announcement-targets-justify`, `-targets-wrap`, `-chip-border-radius`, `-target-color` | Speakers (`-targets-wrap: wrap` puts the row on several lines, and `-target-color` is set per speaker by its `color`). |
+| `--voice-announcement-quick-background`, `-quick-border-radius`, `-quick-justify`, `-quick-wrap`, `-quick-icon-color` | Quick messages (`-quick-wrap: wrap` puts them on several lines). |
 | `--voice-announcement-input-background`, `-input-border`, `-input-border-radius` | Message box. |
 | `--voice-announcement-send-color`, `-send-icon-color` | Send button. |
-| `--voice-announcement-tabs-background`, `-tabs-border-radius`, `-tab-selected-background` | Tabs. |
-| `--voice-announcement-badge-size`, `-badge-icon-size`, `-badge-color`, `-badge-color-recording`, `-badge-icon-color`, `-badge-border`, `-badge-border-radius` | The badge. |
+| `--voice-announcement-tabs-background`, `-tabs-border-radius`, `-tab-selected-background`, `-tab-selected-color` | Tabs. |
+| `--voice-announcement-badge-size`, `-badge-icon-size`, `-badge-color`, `-badge-color-recording`, `-badge-color-playing`, `-badge-icon-color`, `-badge-border`, `-badge-border-radius` | The badge. |
 
-Without UIX you can also use `button_css`, `status_css`, `timer_css`, and `text_css` (in the editor under **Custom styles**). They accept plain CSS declarations; only safe visual properties are applied.
+Without UIX you can also use `button_css`, `status_css`, `timer_css`, and `text_css` (the editor shows them under **Custom styles** if your card already has them). They accept plain CSS declarations; only safe visual properties are applied.
 
 ## Recordings and services
 

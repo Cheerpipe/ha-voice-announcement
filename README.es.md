@@ -9,15 +9,16 @@
 
 Háblale a tu casa. Presiona un botón en tu dashboard y di algo, o escribe un mensaje, y suena en los altavoces que elegiste: una habitación, varias o toda la casa.
 
-<img src="docs/images/layouts.jpg" alt="Los cuatro diseños de Voice Announcement" width="620">
+<img src="docs/images/layouts.jpg" alt="Los diseños y estilos de altavoces de Voice Announcement" width="620">
 
 ## Qué incluye
 
 - **Una tarjeta y un badge** que graban un mensaje de voz desde cualquier navegador o desde la app de Home Assistant.
 - **Mensajes escritos y mensajes rápidos.** Si agregas un motor de texto a voz, la misma tarjeta lee en voz alta lo que escribes. Guarda las frases que más usas, con icono si quieres, y envíalas con un toque.
-- **Cuatro diseños:** tile, un botón vertical grande para popups, un cuadro de mensaje como Assist y pestañas de voz y texto.
-- **Uno o varios altavoces.** Si indicas varios, la tarjeta muestra chips para elegir a dónde va el mensaje, con un atajo *Todos*. Puedes permitir varios a la vez o solo uno, y darle a cada altavoz su propio nombre, icono y color.
+- **Cinco diseños:** tile, un botón vertical grande para popups, un botón ancho, un cuadro de mensaje como Assist y pestañas de voz y texto.
+- **Uno o varios altavoces.** Si indicas varios, la tarjeta te deja elegir a dónde va el mensaje, en una fila, una cuadrícula, una barra o un menú, con un atajo *Todos*. Puedes permitir varios a la vez o solo uno, y darle a cada altavoz su propio nombre, icono y color.
 - **Mantener para hablar o tocar para hablar.** También con teclado: mantén Espacio o Enter, y presiona Enter para enviar texto.
+- **¿Te arrepentiste?** Cancela una grabación antes de que se envíe.
 - **Modo anuncio.** En los altavoces compatibles, la música baja durante el mensaje y luego continúa.
 - **Suena en casi cualquier parlante.** Por defecto las grabaciones se convierten a MP3, así que HomePod, Google y Nest, Sonos, Music Assistant y la mayoría de los reproductores pueden reproducirlas.
 - **Personaliza todo** con [UIX](https://github.com/Lint-Free-Technology/uix), card-mod o variables CSS.
@@ -70,6 +71,7 @@ entities:
 | --- | --- | --- |
 | `horizontal` | Una tarjeta tile: botón junto al texto. Con texto a voz, un botón de teclado abre el cuadro de mensaje. | Dashboards compactos. |
 | `vertical` | Un botón grande arriba y el cuadro de mensaje debajo. | Popups y teléfonos. |
+| `wide` | Un botón ancho con el estado dentro, entre los altavoces y el cuadro de mensaje. | Tablets de pared y hablar más que escribir. |
 | `composer` | Un cuadro de mensaje con el micrófono al lado, como Assist. El micrófono se convierte en "enviar" al escribir. | Hablar y escribir por igual. |
 | `tabs` | Pestañas *Voz* y *Texto*. | Separar voz y texto. |
 
@@ -77,7 +79,7 @@ entities:
 
 ### Elegir entre varios altavoces
 
-Si le das una lista de altavoces, la tarjeta muestra un chip por cada uno, en el mismo orden. Toca los chips para decidir a dónde va el próximo mensaje. La tarjeta recuerda tu elección en cada dispositivo.
+Si le das una lista de altavoces, la tarjeta los muestra todos, en el mismo orden. Tócalos para decidir a dónde va el próximo mensaje. La tarjeta recuerda tu elección en cada dispositivo.
 
 ```yaml
 type: custom:voice-announcement-card
@@ -92,13 +94,26 @@ entities:
 selection_mode: multiple   # o "single" para permitir un solo altavoz a la vez
 ```
 
-Cada altavoz puede ser solo su entidad o tener su propio `name`, `icon` y `color`. El color tiñe el chip cuando está elegido. En el editor, arrastra los altavoces para cambiar el orden y usa el lápiz para personalizar uno.
+Cada altavoz puede ser solo su entidad o tener su propio `name`, `icon` y `color`. El color tiñe el altavoz cuando está elegido. En el editor, arrastra los altavoces para cambiar el orden y usa el lápiz para personalizar uno.
 
-Con `selection_mode: multiple` también aparece el chip **Todos**. Con `single`, al elegir un altavoz se reemplaza el anterior.
+Con `selection_mode: multiple` también aparece el botón **Todos**. Con `single`, al elegir un altavoz se reemplaza el anterior.
+
+`target_style` cambia cómo se ven los altavoces. Cualquier estilo funciona en cualquier diseño:
+
+| Estilo | Cómo se ve | Por defecto en |
+| --- | --- | --- |
+| `row` | Una línea de chips que se desliza hacia el lado. | `horizontal`, `composer`, `tabs` |
+| `grid` | Botones en columnas, todos a la vista. | `vertical` |
+| `segmented` | Una barra con un icono sobre cada nombre. | `wide` |
+| `menu` | Una línea con la elección actual que abre una lista. Lo más compacto con muchos altavoces. | – |
+
+### Cancelar una grabación
+
+Mientras grabas aparece un botón de papelera junto al de grabar. Con `recording_mode: toggle`, tócalo. Con `hold`, desliza el dedo hasta él y suelta. Con teclado, presiona Escape. No se envía nada.
 
 ### Mensajes escritos y mensajes rápidos
 
-Elige un motor en **Texto a voz** y la tarjeta tendrá un cuadro de mensaje. Los mensajes rápidos aparecen como chips que se envían con un toque; puedes darles un icono y arrastrarlos en el editor para cambiar el orden.
+Elige un motor en **Texto a voz** y la tarjeta tendrá un cuadro de mensaje. Los mensajes rápidos aparecen en una línea que se desliza hacia el lado y se envían con un toque; puedes darles un icono y arrastrarlos en el editor para cambiar el orden.
 
 ```yaml
 type: custom:voice-announcement-card
@@ -176,20 +191,22 @@ tap_action:
 
 ### Badge
 
-El badge es un botón redondo y compacto para la parte superior de una vista. Graba voz y la reproduce en todos los altavoces de su lista.
+El badge es un botón redondo y compacto para la parte superior de una vista. Graba voz y la reproduce en todos los altavoces de su lista. Activa `show_text` para ver el altavoz y lo que está pasando junto al icono, como en los badges nativos.
 
 ```yaml
 type: custom:voice-announcement-badge
 entities:
   - media_player.kitchen
+show_text: true   # opcional
 ```
 
 ## Opciones
 
 | Opción | Por defecto | Qué hace |
 | --- | --- | --- |
-| `entities` | obligatoria | Los altavoces, en el orden de los chips. Cada elemento es una entidad o tiene `entity`, `name`, `icon` y `color`. El antiguo `entity_id` (una entidad o una lista) sigue funcionando. |
-| `layout` | `horizontal` | `horizontal`, `vertical`, `composer` o `tabs`. Ver [Diseños](#diseños). |
+| `entities` | obligatoria | Los altavoces, en el orden en que se muestran. Cada elemento es una entidad o tiene `entity`, `name`, `icon` y `color`. El antiguo `entity_id` (una entidad o una lista) sigue funcionando. |
+| `layout` | `horizontal` | `horizontal`, `vertical`, `wide`, `composer` o `tabs`. Ver [Diseños](#diseños). |
+| `target_style` | depende del diseño | Cómo se ven los altavoces: `row`, `grid`, `segmented` o `menu`. Ver [Elegir entre varios altavoces](#elegir-entre-varios-altavoces). |
 | `recording_mode` | `hold` | `hold` graba mientras mantienes el botón. `toggle` empieza con un toque y envía con el siguiente. |
 | `selection_mode` | `multiple` | Con varios altavoces: `multiple` permite cualquier combinación, `single` solo uno a la vez. |
 | `tts_engine` | – | Una entidad de texto a voz, como `tts.home_assistant_cloud`. Activa los mensajes escritos y rápidos. |
@@ -198,9 +215,10 @@ entities:
 | `tts_cache` | `true` | Reutiliza el audio generado cuando se envía el mismo mensaje otra vez, así suena antes. |
 | `quick_messages` | – | Frases para enviar con un toque. Cada elemento es un texto o tiene `message` e `icon`. |
 | `active_color` | `red` | Un nombre de color de Home Assistant (como `blue` o `primary`) o un color hexadecimal. |
-| `microphone_icon` | `mdi:microphone` | Icono en reposo y mientras graba. |
-| `speaker_icon` | `mdi:volume-high` | Icono mientras envía y reproduce. |
+| `microphone_icon` | `mdi:microphone` | Icono en reposo, y mientras graba con `hold`. Con `toggle`, al grabar se muestra un icono de enviar. |
+| `speaker_icon` | `mdi:volume-high` | Icono mientras reproduce. |
 | `show_timer` | `true` | Muestra el tiempo de grabación y los altavoces elegidos bajo el estado. |
+| `show_text` | `false` | Solo en el badge: muestra el altavoz y el estado junto al icono. |
 | `max_duration` | `30` | La grabación se detiene sola tras estos segundos (el servidor acepta hasta 120). |
 | `min_duration` | `0.5` | Las grabaciones más cortas se descartan, así no se envían toques accidentales. |
 | `auto_play` | `true` | Reproduce la grabación apenas termina de subirse. |
@@ -224,7 +242,7 @@ Para HomePod prueba `input_profile: safari`, `output_profile: homepod`, `transco
 
 ## Estilos con UIX
 
-Cada parte de la tarjeta se puede cambiar con [UIX](https://github.com/Lint-Free-Technology/uix). Los cuatro diseños comparten los mismos elementos, así que un estilo funciona con cualquier diseño. Los estilos van en `uix: style:`; `:host` es la tarjeta y `ha-card` su marco. card-mod funciona igual con `card_mod: style:`.
+Cada parte de la tarjeta se puede cambiar con [UIX](https://github.com/Lint-Free-Technology/uix). Los cinco diseños comparten los mismos elementos, así que un estilo funciona con cualquier diseño, y los estilos propios de la tarjeta siempre ceden ante los tuyos: no necesitas `!important`. Los estilos van en `uix: style:`; `:host` es la tarjeta y `ha-card` su marco. card-mod funciona igual con `card_mod: style:`.
 
 ```yaml
 type: custom:voice-announcement-card
@@ -238,6 +256,9 @@ uix:
       --voice-announcement-active-color: var(--purple-color);
       border-radius: 24px;
     }
+    .target {
+      border-radius: 999px;
+    }
     .quick-message {
       background: color-mix(in srgb, var(--purple-color) 14%, transparent);
       border-color: transparent;
@@ -247,9 +268,9 @@ uix:
     }
 ```
 
-La tarjeta indica lo que está haciendo con atributos en `:host` (`state`, `layout`, `tab`, `has-tts`, `has-quick`, `has-targets`, `has-text`, `composing`), así puedes dar estilo a cada momento, por ejemplo `:host([state="playing"]) .status { color: var(--green-color); }`.
+La tarjeta indica lo que está haciendo con atributos en `:host` (`state`, `layout`, `target-style`, `recording-mode`, `tab`, `has-tts`, `has-quick`, `has-targets`, `has-text`, `composing`), así puedes dar estilo a cada momento, por ejemplo `:host([state="playing"]) .status { color: var(--green-color); }`.
 
-La lista completa de elementos, estados y variables CSS está en el [README en inglés](README.md#styling-with-uix). Sin UIX también puedes usar `button_css`, `status_css`, `timer_css` y `text_css` (en el editor, en **Estilos personalizados**). Aceptan declaraciones CSS simples y solo se aplican propiedades visuales seguras.
+La lista completa de elementos, estados y variables CSS está en el [README en inglés](README.md#styling-with-uix). Sin UIX también puedes usar `button_css`, `status_css`, `timer_css` y `text_css` (el editor los muestra en **Estilos personalizados** si tu tarjeta ya los tiene). Aceptan declaraciones CSS simples y solo se aplican propiedades visuales seguras.
 
 ## Grabaciones y acciones
 

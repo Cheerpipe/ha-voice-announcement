@@ -13,6 +13,7 @@ const DEFAULT_CONFIG = {
   announce: true,
   tts_cache: true,
   show_timer: true,
+  show_text: false,
   playback_start_delay: 2,
   microphone_icon: "mdi:microphone",
   speaker_icon: "mdi:volume-high",
@@ -42,8 +43,10 @@ const OUTPUT_PROFILES = ["default", "homepod", "google_home", "custom"];
 const TRANSCODING_MODES = ["always", "auto", "never"];
 const RECORDING_MODES = ["hold", "toggle"];
 const SELECTION_MODES = ["multiple", "single"];
-const CARD_LAYOUTS = ["horizontal", "vertical", "composer", "tabs"];
+const CARD_LAYOUTS = ["horizontal", "vertical", "wide", "composer", "tabs"];
 const TEXT_LAYOUTS = ["composer", "tabs"];
+const TARGET_STYLES = ["row", "grid", "segmented", "menu"];
+const LAYOUT_TARGET_STYLES = { vertical: "grid", wide: "segmented" };
 const TRANSCODE_FIELDS = {
   transcode_codec: { key: "codec", options: ["mp3", "aac"] },
   transcode_bitrate: { key: "bitrate", options: ["32k", "48k", "64k", "96k", "128k", "160k", "192k"] },
@@ -72,6 +75,7 @@ const FALLBACK_BUFFER_SIZE = 4096;
 const PLAYBACK_STATUS_MIN_MS = 1000;
 const PLAYBACK_STATUS_PADDING_MS = 500;
 const ERROR_STATUS_MS = 5000;
+const CANCEL_SLIDE_PX = 24;
 const UPLOAD_TIMEOUT_MS = 60000;
 const RESPONSE_BODY_TIMEOUT_MS = 10000;
 const MAX_ERROR_LENGTH = 120;
@@ -153,6 +157,11 @@ const STRINGS = {
     "card.sent": "Sent",
     "card.speakers": "{count} speakers",
     "card.all": "All",
+    "card.cancel": "Cancel",
+    "card.cancelled": "Cancelled",
+    "card.none": "None",
+    "card.announce": "Announce",
+    "card.playing_short": "Playing",
     "card.aria": "Record a voice announcement",
     "card.targets_aria": "Speakers",
     "card.idle_message": "Send a message",
@@ -200,6 +209,13 @@ const STRINGS = {
     "picker.badge": "Record a voice message from a badge and play it on your speakers.",
     "label.quick_message": "Message",
     "label.quick_icon": "Icon",
+    "editor.speakers": "Speaker selector",
+    "label.target_style": "Style",
+    "label.show_text": "Show text",
+    "target_style.row": "Row",
+    "target_style.grid": "Grid",
+    "target_style.segmented": "Bar",
+    "target_style.menu": "Menu",
     "editor.appearance": "Appearance",
     "editor.recording": "Recording and playback",
     "editor.audio": "Audio format",
@@ -212,7 +228,7 @@ const STRINGS = {
     "label.tts_cache": "Cache generated audio",
     "helper.tts_cache": "Reuses the audio when the same message is sent again, so it plays sooner. Turn it off if your engine should always generate it anew.",
     "label.quick_messages": "Quick messages",
-    "helper.layout": "Message box and tabs need a text-to-speech engine. Without one, the card uses the horizontal layout.",
+    "helper.layout": "Choose a text-to-speech engine to use the message box and tabs.",
     "helper.tts_engine": "Lets you type messages that are read aloud on the chosen speakers.",
     "helper.tts_language": "Optional. Leave empty to use the language set in your text-to-speech integration.",
     "helper.tts_voice": "Optional. The voice name exactly as your engine lists it.",
@@ -223,8 +239,8 @@ const STRINGS = {
     "label.target_icon": "Icon",
     "label.target_color": "Color",
     "helper.target_name": "Leave empty to use the speaker's name in Home Assistant.",
-    "label.recording_mode": "Recording mode",
-    "label.selection_mode": "Speaker selection",
+    "label.recording_mode": "Button to talk",
+    "label.selection_mode": "Speakers at once",
     "label.layout": "Layout",
     "label.microphone_icon": "Record icon",
     "label.speaker_icon": "Playback icon",
@@ -260,22 +276,15 @@ const STRINGS = {
     "helper.output_passthrough_rules": "YAML list of formats your speakers play as-is, for example “- mime_type: audio/mpeg”. Leave empty to use the speaker profile.",
     "helper.css": "CSS declarations only, without selectors. Only safe visual properties are applied.",
     "helper.browser_default": "in its default format",
-    "option.hold": "Hold to talk",
-    "option.hold.desc": "Records while you hold the button down.",
-    "option.toggle": "Tap to start and stop",
-    "option.toggle.desc": "Tap once to start and again to send.",
-    "option.multiple": "Several at once",
-    "option.multiple.desc": "Pick any combination of speakers, or all of them.",
-    "option.single": "One at a time",
-    "option.single.desc": "Picking a speaker replaces the previous one.",
+    "option.hold": "Hold",
+    "option.toggle": "Tap",
+    "option.multiple": "Several",
+    "option.single": "One",
     "option.horizontal": "Tile",
-    "option.horizontal.desc": "Button beside the text, like a tile card.",
     "option.vertical": "Vertical",
-    "option.vertical.desc": "Large button on top. Great for popups.",
+    "option.wide": "Wide button",
     "option.composer": "Message box",
-    "option.composer.desc": "Type or talk in one box, like Assist.",
     "option.tabs": "Tabs",
-    "option.tabs.desc": "Switch between voice and text.",
     "input.default": "Automatic",
     "input.chrome": "Prefer MP4 (Chrome, Edge)",
     "input.safari": "Prefer MP4 (Safari, iOS)",
@@ -297,7 +306,7 @@ const STRINGS = {
     "channels.2": "Stereo",
   },
   es: {
-    "card.hold": "Mantén para hablar",
+    "card.hold": "Mantén y habla",
     "card.toggle": "Toca para hablar",
     "card.choose_target": "Elige un altavoz",
     "card.starting": "Preparando…",
@@ -310,6 +319,11 @@ const STRINGS = {
     "card.sent": "Enviado",
     "card.speakers": "{count} altavoces",
     "card.all": "Todos",
+    "card.cancel": "Cancelar",
+    "card.cancelled": "Cancelado",
+    "card.none": "Ninguno",
+    "card.announce": "Anunciar",
+    "card.playing_short": "Reproduciendo",
     "card.aria": "Grabar un anuncio de voz",
     "card.targets_aria": "Altavoces",
     "card.idle_message": "Envía un mensaje",
@@ -357,6 +371,13 @@ const STRINGS = {
     "picker.badge": "Graba un mensaje de voz desde un badge y reprodúcelo en tus altavoces.",
     "label.quick_message": "Mensaje",
     "label.quick_icon": "Icono",
+    "editor.speakers": "Selector de altavoces",
+    "label.target_style": "Estilo",
+    "label.show_text": "Mostrar texto",
+    "target_style.row": "Fila",
+    "target_style.grid": "Cuadrícula",
+    "target_style.segmented": "Barra",
+    "target_style.menu": "Menú",
     "editor.appearance": "Apariencia",
     "editor.recording": "Grabación y reproducción",
     "editor.audio": "Formato de audio",
@@ -369,7 +390,7 @@ const STRINGS = {
     "label.tts_cache": "Guardar en caché el audio generado",
     "helper.tts_cache": "Reutiliza el audio cuando se envía el mismo mensaje otra vez, así suena antes. Desactívalo si tu motor debe generarlo de nuevo cada vez.",
     "label.quick_messages": "Mensajes rápidos",
-    "helper.layout": "El cuadro de mensaje y las pestañas necesitan un motor de texto a voz. Sin él, la tarjeta usa el diseño horizontal.",
+    "helper.layout": "Elige un motor de texto a voz para usar Mensaje y Pestañas.",
     "helper.tts_engine": "Permite escribir mensajes que se leen en voz alta en los altavoces elegidos.",
     "helper.tts_language": "Opcional. Déjalo vacío para usar el idioma configurado en tu integración de texto a voz.",
     "helper.tts_voice": "Opcional. El nombre de la voz tal como lo muestra tu motor.",
@@ -380,8 +401,8 @@ const STRINGS = {
     "label.target_icon": "Icono",
     "label.target_color": "Color",
     "helper.target_name": "Déjalo vacío para usar el nombre del altavoz en Home Assistant.",
-    "label.recording_mode": "Modo de grabación",
-    "label.selection_mode": "Selección de altavoces",
+    "label.recording_mode": "Botón para hablar",
+    "label.selection_mode": "Altavoces a la vez",
     "label.layout": "Diseño",
     "label.microphone_icon": "Icono de grabación",
     "label.speaker_icon": "Icono de reproducción",
@@ -417,22 +438,15 @@ const STRINGS = {
     "helper.output_passthrough_rules": "Lista YAML de formatos que tus altavoces reproducen tal cual, por ejemplo “- mime_type: audio/mpeg”. Déjalo vacío para usar el perfil de altavoz.",
     "helper.css": "Solo declaraciones CSS, sin selectores. Únicamente se aplican propiedades visuales seguras.",
     "helper.browser_default": "en su formato por defecto",
-    "option.hold": "Mantener para hablar",
-    "option.hold.desc": "Graba mientras mantienes presionado el botón.",
-    "option.toggle": "Tocar para iniciar y detener",
-    "option.toggle.desc": "Toca una vez para empezar y otra para enviar.",
-    "option.multiple": "Varios a la vez",
-    "option.multiple.desc": "Elige cualquier combinación de altavoces, o todos.",
-    "option.single": "Uno a la vez",
-    "option.single.desc": "Al elegir un altavoz se reemplaza el anterior.",
+    "option.hold": "Mantener",
+    "option.toggle": "Tocar",
+    "option.multiple": "Varios",
+    "option.single": "Uno",
     "option.horizontal": "Tile",
-    "option.horizontal.desc": "Botón junto al texto, como una tarjeta tile.",
     "option.vertical": "Vertical",
-    "option.vertical.desc": "Botón grande arriba. Ideal para popups.",
+    "option.wide": "Botón ancho",
     "option.composer": "Mensaje",
-    "option.composer.desc": "Escribe o habla en un mismo cuadro, como Assist.",
     "option.tabs": "Pestañas",
-    "option.tabs.desc": "Cambia entre voz y texto.",
     "input.default": "Automático",
     "input.chrome": "Preferir MP4 (Chrome, Edge)",
     "input.safari": "Preferir MP4 (Safari, iOS)",
@@ -550,6 +564,12 @@ function sanitizeInlineCss(cssText, allowedProperties) {
     }
   }
   return declarations.join("; ");
+}
+
+function getTargetStyle(config, layout) {
+  return TARGET_STYLES.includes(config?.target_style)
+    ? config.target_style
+    : LAYOUT_TARGET_STYLES[layout] || "row";
 }
 
 function getInputMimeCandidates(config) {
@@ -686,14 +706,21 @@ const BUTTON_STYLES = `
     );
   }
 
-  .record-button.recording,
-  .record-button.uploading,
-  .record-button.playing {
+  .record-button.recording {
     background-color: var(
       --voice-announcement-button-color-recording,
       var(--voice-announcement-active-color)
     );
     color: var(--voice-announcement-button-icon-color-active, #fff);
+  }
+
+  .record-button.uploading,
+  .record-button.playing {
+    background-color: var(
+      --voice-announcement-button-color-playing,
+      color-mix(in srgb, var(--primary-color) 20%, transparent)
+    );
+    color: var(--voice-announcement-button-icon-color-playing, var(--primary-color));
   }
 
   .record-button.recording {
@@ -704,29 +731,24 @@ const BUTTON_STYLES = `
     transform: scale(0.96);
   }
 
-  .record-button.uploading {
-    cursor: wait;
-    opacity: 0.9;
-  }
-
-  .record-button.playing {
-    cursor: progress;
-    opacity: 0.94;
-  }
-
   .record-button:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+
+  .record-button.uploading,
+  .record-button.playing {
+    cursor: progress;
+    opacity: 1;
   }
 
   .center-pulse {
     background: var(
       --voice-announcement-center-pulse-background,
       radial-gradient(
-        circle at center,
-        var(--voice-announcement-center-pulse-color, rgba(255, 255, 255, 0.34)) 0%,
-        var(--voice-announcement-center-pulse-color, rgba(255, 255, 255, 0.34)) 28%,
-        transparent 72%
+        closest-side,
+        var(--voice-announcement-center-pulse-color, rgba(255, 255, 255, 0.34)) 40%,
+        transparent
       )
     );
     border-radius: inherit;
@@ -780,10 +802,13 @@ const BUTTON_STYLES = `
   }
 `;
 
+const FILL = "color-mix(in srgb, var(--disabled-color, #bdbdbd) 20%, transparent)";
+
 const CARD_CSS = `
   :host {
     display: block;
     height: 100%;
+    --voice-announcement-active-color: var(--voice-announcement-configured-color);
   }
 
   :host([auto-height]),
@@ -799,59 +824,114 @@ const CARD_CSS = `
   }
 
   .container {
+    --section-gap: var(--voice-announcement-section-gap, 12px);
+    --card-padding: var(--voice-announcement-card-padding, 10px);
     align-items: center;
     box-sizing: border-box;
     column-gap: var(--voice-announcement-card-gap, 10px);
     display: grid;
     height: 100%;
-    padding: var(--voice-announcement-card-padding, 10px);
+    padding: var(--card-padding);
+    position: relative;
+  }
+
+  :host([auto-height]) .container {
+    --card-padding: var(--voice-announcement-card-padding, 12px);
+  }
+
+  :host([auto-height]) .layout-vertical {
+    --card-padding: var(--voice-announcement-card-padding, 16px);
+    --section-gap: var(--voice-announcement-section-gap, 24px);
+  }
+
+  .layout-wide {
+    --section-gap: var(--voice-announcement-section-gap, 16px);
+  }
+
+  /* These have a column that is often empty, which would leave its gap behind. */
+  :is(.layout-horizontal, .layout-tabs, .layout-wide) {
+    column-gap: 0;
+  }
+
+  :is(.layout-tabs, .layout-wide) .cancel-button {
+    margin-inline-end: 12px;
   }
 
   .container > * {
     min-width: 0;
   }
 
+  .live {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
   .tabs,
   .compose-toggle,
-  .targets,
+  .cancel-button,
+  .targets-section,
+  .targets-header,
+  .targets-menu,
+  .message-box,
   .quick,
   .composer {
     display: none;
   }
 
-  .targets,
-  .quick,
-  .composer {
-    margin-top: var(--voice-announcement-section-gap, 10px);
-  }
-
   .layout-horizontal {
     grid-template-areas:
-      "button text toggle"
+      "button text action"
       "targets targets targets"
-      "quick quick quick"
-      "composer composer composer";
-    grid-template-columns: var(--voice-announcement-button-size-horizontal, 36px) minmax(0, 1fr) auto;
+      "message message message";
+    grid-template-columns: auto minmax(0, 1fr) auto;
     min-height: var(--voice-announcement-tile-min-height, 56px);
   }
 
+  .layout-horizontal .text-zone {
+    margin-inline-start: var(--voice-announcement-card-gap, 10px);
+  }
+
   .layout-vertical {
-    grid-template-areas: "button" "text" "targets" "quick" "composer";
+    grid-template-areas: "button" "text" "targets" "message";
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
-    justify-items: center;
     text-align: center;
   }
 
   .layout-composer {
-    grid-template-areas: "text text" "targets targets" "composer button" "quick quick";
+    grid-template-areas: "text action" "targets targets" "message message";
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .layout-tabs {
-    grid-template-areas: "tabs tabs" "targets targets" "button text" "composer composer" "quick quick";
-    grid-template-columns: var(--voice-announcement-button-size-horizontal, 36px) minmax(0, 1fr);
+    grid-template-areas: "tabs tabs" "targets targets" "action button" "text text" "message message";
+    grid-template-columns: auto minmax(0, 1fr);
   }
+
+  .layout-wide {
+    grid-template-areas: "targets targets" "action button" "message message";
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .targets-section,
+  .message-box,
+  .layout-tabs :is(.button-frame, .cancel-button, .text-zone) {
+    margin-top: var(--section-gap);
+  }
+
+  :host([has-targets]) .layout-wide :is(.button-frame, .cancel-button) {
+    margin-top: var(--section-gap);
+  }
+
+  .layout-wide .targets-section {
+    margin-top: 0;
+  }
+
+  /* Record button */
 
   .button-frame {
     display: grid;
@@ -860,10 +940,16 @@ const CARD_CSS = `
     place-items: center;
   }
 
-  .layout-composer .button-frame,
-  .layout-tabs .button-frame,
-  .layout-tabs .text-zone {
-    margin-top: var(--voice-announcement-section-gap, 10px);
+  .record-button {
+    width: var(--voice-announcement-button-size-horizontal, 36px);
+  }
+
+  .record-button ha-icon {
+    --mdc-icon-size: var(--voice-announcement-button-icon-size-horizontal, 24px);
+  }
+
+  :host([auto-height]) .layout-horizontal .record-button {
+    width: var(--voice-announcement-button-size-horizontal, 44px);
   }
 
   .layout-vertical .button-frame {
@@ -873,49 +959,175 @@ const CARD_CSS = `
     width: 100%;
   }
 
+  .layout-vertical .record-button {
+    aspect-ratio: 4 / 3;
+    border-radius: var(--voice-announcement-button-border-radius, 28% / 37.5%);
+    height: min(var(--voice-announcement-button-size, 90cqh), 75cqw, 100cqh);
+    width: auto;
+  }
+
+  .layout-vertical .record-button ha-icon {
+    --mdc-icon-size: var(--voice-announcement-button-icon-size, 40cqmin);
+  }
+
   :host([auto-height]) .layout-vertical .button-frame {
     container-type: normal;
     height: auto;
   }
 
-  .record-button {
-    width: var(--voice-announcement-button-size-horizontal, 36px);
-  }
-
-  .layout-composer .record-button {
-    width: var(--voice-announcement-button-size-composer, 40px);
-  }
-
-  .layout-vertical .record-button {
-    width: min(var(--voice-announcement-button-size, 80cqh), 100cqw, 100cqh);
-  }
-
   :host([auto-height]) .layout-vertical .record-button {
-    width: var(--voice-announcement-button-size, 72px);
-  }
-
-  .record-button ha-icon {
-    --mdc-icon-size: var(--voice-announcement-button-icon-size-horizontal, 24px);
-  }
-
-  .layout-vertical .record-button ha-icon {
-    --mdc-icon-size: var(--voice-announcement-button-icon-size, 34cqmin);
+    height: var(--voice-announcement-button-size, 96px);
   }
 
   :host([auto-height]) .layout-vertical .record-button ha-icon {
+    --mdc-icon-size: var(--voice-announcement-button-icon-size, 40px);
+  }
+
+  /* The mic sits inside the message box, in the place the send button takes while typing. */
+  .layout-composer .button-frame {
+    align-self: start;
+    grid-area: message;
+    justify-self: end;
+    margin: calc(var(--section-gap) + 6px) 6px 0 0;
+    z-index: 1;
+  }
+
+  .layout-composer .record-button {
+    width: var(--voice-announcement-button-size-composer, 44px);
+  }
+
+  :is(.layout-tabs, .layout-wide) .button-frame {
+    place-items: stretch;
+  }
+
+  :is(.layout-tabs, .layout-wide) .record-button {
+    aspect-ratio: auto;
+    border-radius: var(--voice-announcement-button-border-radius, var(--ha-border-radius-lg, 12px));
+    display: flex;
+    font: inherit;
+    gap: 14px;
+    justify-content: center;
+    min-height: var(--voice-announcement-button-size-wide, 72px);
+    padding: 8px 16px;
+    text-align: start;
+    width: 100%;
+  }
+
+  .layout-wide .record-button {
+    min-height: var(--voice-announcement-button-size-wide, 88px);
+  }
+
+  :is(.layout-tabs, .layout-wide) .record-button ha-icon {
     --mdc-icon-size: var(--voice-announcement-button-icon-size, 32px);
+    flex: none;
   }
 
   ${BUTTON_STYLES}
+
+  .icon-button {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    color: var(--secondary-text-color);
+    cursor: pointer;
+    grid-area: action;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+    width: 44px;
+    --mdc-icon-size: 24px;
+  }
+
+  .icon-button:hover,
+  .compose-toggle[aria-expanded="true"] {
+    background: ${FILL};
+  }
+
+  :host([has-tts]:not([state="recording"])) .layout-horizontal .compose-toggle {
+    display: inline-flex;
+  }
+
+  .cancel-button {
+    background: ${FILL};
+    color: var(--primary-text-color);
+  }
+
+  .cancel-button:hover {
+    background: color-mix(in srgb, var(--disabled-color, #bdbdbd) 40%, transparent);
+  }
+
+  :host([state="recording"]) .cancel-button {
+    display: inline-flex;
+  }
+
+  /* Beside the mic without moving it, so it stays under the finger that is holding it. */
+  .layout-vertical .cancel-button {
+    grid-area: button;
+    justify-self: center;
+    transform: translateX(calc(-22px - 24px - var(--voice-announcement-button-size, 96px) * 2 / 3));
+  }
+
+  :host(:not([auto-height])) :is(.layout-horizontal, .layout-vertical) .cancel-button {
+    height: 36px;
+    width: 36px;
+    --mdc-icon-size: 20px;
+  }
+
+  :host(:not([auto-height])) .layout-vertical .cancel-button {
+    justify-self: start;
+    transform: none;
+    z-index: 1;
+  }
+
+  .icon-button:focus-visible,
+  .target:focus-visible,
+  .targets-menu:focus-visible,
+  .select-all:focus-visible,
+  .quick-message:focus-visible,
+  .tab:focus-visible,
+  .send-button:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
+  }
+
+  /* Status */
 
   .text-zone {
     display: var(--voice-announcement-text-display, grid);
     gap: var(--voice-announcement-text-gap, 0);
     grid-area: text;
+    min-width: 0;
+  }
+
+  .layout-horizontal .text-zone {
+    container-type: inline-size;
+  }
+
+  /* No room for the text beside the cancel button: the time says enough. */
+  @container (max-width: 110px) {
+    :host([state="recording"]) .layout-horizontal .timer-limit {
+      display: none;
+    }
+
+    :host([state="recording"]:not([hide-timer])) .layout-horizontal .status {
+      display: none;
+    }
+
+    :host([state="recording"]:not([hide-timer])) .layout-horizontal .timer {
+      color: var(--voice-announcement-timer-color, var(--primary-text-color));
+      font-size: var(--voice-announcement-timer-font-size, var(--ha-font-size-m, 14px));
+      font-weight: var(--ha-font-weight-medium, 500);
+      line-height: 20px;
+    }
   }
 
   .layout-vertical .text-zone {
     margin-top: 6px;
+  }
+
+  :host([auto-height]) .layout-vertical .text-zone {
+    margin-top: 12px;
   }
 
   .status {
@@ -943,203 +1155,432 @@ const CARD_CSS = `
     white-space: nowrap;
   }
 
+  :host([auto-height]) :is(.layout-vertical, .layout-wide) .status {
+    font-size: var(--voice-announcement-label-font-size, var(--ha-font-size-l, 16px));
+    line-height: 24px;
+  }
+
+  :host([auto-height]) :is(.layout-vertical, .layout-wide) .timer {
+    font-size: var(--voice-announcement-timer-font-size, var(--ha-font-size-m, 14px));
+    letter-spacing: 0.1px;
+    line-height: 20px;
+  }
+
+  .record-button.recording .status {
+    color: var(--voice-announcement-label-color, inherit);
+  }
+
+  .record-button.recording .timer {
+    color: var(--voice-announcement-timer-color, inherit);
+  }
+
   :host([hide-timer]) .timer {
     display: none;
   }
 
-  .icon-button {
-    align-items: center;
-    background: transparent;
-    border: 0;
-    border-radius: 50%;
-    color: var(--secondary-text-color);
-    cursor: pointer;
-    height: 40px;
-    justify-content: center;
-    padding: 0;
-    width: 40px;
-    --mdc-icon-size: 22px;
+  /* The menu already says where the message goes. */
+  :host([target-style="menu"][has-targets]:is([state="idle"], [state="done"], [state="error"])) .timer {
+    visibility: var(--voice-announcement-timer-visibility, hidden);
   }
 
-  .icon-button:hover {
-    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
-  }
-
-  .icon-button:focus-visible,
-  .target:focus-visible,
-  .quick-message:focus-visible,
-  .tab:focus-visible,
-  .send-button:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 1px;
-  }
-
-  :host([has-tts]) .layout-horizontal .compose-toggle {
-    align-items: center;
-    display: inline-flex;
-    grid-area: toggle;
-  }
-
-  .targets {
-    flex-wrap: wrap;
-    gap: 8px;
-    grid-area: targets;
-    justify-content: var(--voice-announcement-targets-justify, flex-start);
-  }
-
-  :host([has-targets]) .targets {
-    display: flex;
-  }
-
-  .layout-vertical .targets,
-  .layout-vertical .quick {
-    justify-content: var(--voice-announcement-targets-justify, center);
-  }
-
-  .layout-vertical .composer {
-    justify-self: stretch;
-  }
-
-  .target,
-  .quick-message {
-    align-items: center;
-    background: transparent;
-    border: 1px solid var(--outline-color, var(--divider-color));
-    box-sizing: border-box;
-    color: var(--primary-text-color);
-    cursor: pointer;
-    display: inline-flex;
-    font: inherit;
-    font-size: var(--ha-font-size-s, 13px);
-    font-weight: var(--ha-font-weight-medium, 500);
-    gap: 6px;
-    height: 32px;
-    max-width: 100%;
-    padding: 0 12px;
-    transition: background-color 140ms ease, border-color 140ms ease;
-  }
-
-  .target {
-    border-radius: var(--voice-announcement-chip-border-radius, 8px);
-  }
-
-  .target span,
-  .quick-message span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .target ha-icon {
-    --mdc-icon-size: 18px;
-    margin-inline-start: -4px;
-  }
-
-  .target .check {
+  :host([target-style="menu"][has-targets]:is([state="idle"], [state="done"], [state="error"]))
+    :is(.layout-horizontal, .layout-tabs, .layout-wide)
+    .timer {
     display: none;
   }
 
+  :host([auto-height]) .layout-vertical .style-menu {
+    margin-top: calc(var(--section-gap) / 2);
+  }
+
+  /* Speakers */
+
+  .targets-section {
+    grid-area: targets;
+  }
+
+  :host([has-targets]) .targets-section {
+    display: block;
+  }
+
+  .section-label {
+    color: var(--secondary-text-color);
+    font-size: var(--ha-font-size-m, 14px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    line-height: 32px;
+    text-align: start;
+  }
+
+  /* Only there for its "All" button: the speakers need no title. */
+  .style-grid .targets-header:has(.select-all:not([hidden])) {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  .select-all {
+    background: transparent;
+    border: 0;
+    border-radius: 16px;
+    color: var(--primary-color);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--ha-font-size-m, 14px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    height: 32px;
+    margin-inline-end: -12px;
+    padding: 0 12px;
+  }
+
+  .select-all[hidden] {
+    display: none;
+  }
+
+  .target,
+  .targets-menu {
+    align-items: center;
+    background: ${FILL};
+    border: 0;
+    box-sizing: border-box;
+    color: var(--primary-text-color);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--ha-font-size-m, 14px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    text-align: start;
+    transition: background-color 180ms ease-in-out, color 180ms ease-in-out;
+  }
+
+  .target {
+    display: inline-flex;
+    gap: 8px;
+    max-width: 100%;
+    min-width: 0;
+    position: relative;
+  }
+
+  .target span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .target ha-icon {
+    flex: none;
+    --mdc-icon-size: 20px;
+  }
+
+  .target .check {
+    color: var(--voice-announcement-target-color, var(--primary-color));
+    display: none;
+    --mdc-icon-size: 18px;
+  }
+
   .target .target-icon {
-    color: var(--voice-announcement-target-color, var(--secondary-text-color));
+    color: var(--secondary-text-color);
+    transition: color 180ms ease-in-out;
+  }
+
+  .target:hover,
+  .targets-menu:hover {
+    background: color-mix(in srgb, var(--disabled-color, #bdbdbd) 35%, transparent);
   }
 
   .target[aria-pressed="true"] {
     background: color-mix(
       in srgb,
-      var(--voice-announcement-target-color, var(--primary-color)) 18%,
+      var(--voice-announcement-target-color, var(--primary-color)) 20%,
       transparent
     );
-    border-color: transparent;
-  }
-
-  .target[aria-pressed="true"]:not(.has-icon) .check {
-    display: inline-flex;
   }
 
   .target[aria-pressed="true"] .target-icon {
     color: var(--voice-announcement-target-color, var(--primary-color));
   }
 
-  .quick {
-    flex-wrap: wrap;
-    gap: 8px;
-    grid-area: quick;
-    justify-content: var(--voice-announcement-quick-justify, flex-start);
-  }
-
-  :host([has-quick]) .quick {
+  .style-row .targets {
     display: flex;
+    flex-wrap: var(--voice-announcement-targets-wrap, nowrap);
+    gap: 8px;
+    justify-content: var(--voice-announcement-targets-justify, flex-start);
+    /* Reaches the edges of the card, so the chips slide under them, with room for the focus ring. */
+    margin: -3px calc(-1 * var(--card-padding));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 3px var(--card-padding);
+    position: relative;
+    scrollbar-width: none;
   }
 
-  .quick-message {
-    background: var(--voice-announcement-quick-background, transparent);
-    border-radius: var(--voice-announcement-quick-border-radius, 16px);
+  .layout-vertical .style-row .targets {
+    justify-content: var(--voice-announcement-targets-justify, safe center);
   }
 
-  .quick-message ha-icon {
-    --mdc-icon-size: 18px;
-    color: var(--voice-announcement-quick-icon-color, var(--secondary-text-color));
-    margin-inline-start: -4px;
+  .style-row .target {
+    border-radius: var(--voice-announcement-chip-border-radius, var(--ha-border-radius-lg, 12px));
+    flex: none;
+    height: 44px;
+    padding: 0 12px;
+    white-space: nowrap;
   }
 
-  .quick-message:hover,
-  .target:hover {
-    background-color: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+  .style-row .target[aria-pressed="true"] .check {
+    display: inline-flex;
+    margin-inline-end: -4px;
   }
 
-  .target:disabled,
-  .quick-message:disabled,
-  .send-button:disabled,
-  .tab:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
+  /* Rows that slide fade out on the sides where there is more. */
+  .fades-start,
+  .fades-end {
+    --fade-start: 0px;
+    --fade-end: 0px;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent
+    );
+  }
+
+  .fades-start {
+    --fade-start: 32px;
+  }
+
+  .fades-end {
+    --fade-end: 32px;
+  }
+
+  .style-grid .targets {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr));
+  }
+
+  .style-grid .target {
+    border-radius: var(--voice-announcement-chip-border-radius, var(--ha-border-radius-lg, 12px));
+    gap: 12px;
+    line-height: 17px;
+    min-height: 56px;
+    padding: 6px 14px;
+  }
+
+  .style-grid .target span {
+    -webkit-box-orient: vertical;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  .style-grid .target .target-icon {
+    --mdc-icon-size: 24px;
+  }
+
+  .style-grid .target[aria-pressed="true"] .check {
+    background: var(--voice-announcement-target-color, var(--primary-color));
+    border-radius: 50%;
+    /* The ring takes the color of the chip, so the mark doesn't merge with the icon. */
+    box-shadow: 0 0 0 2px
+      color-mix(
+        in srgb,
+        var(--voice-announcement-target-color, var(--primary-color)) 20%,
+        var(--ha-card-background, var(--card-background-color, #fff))
+      );
+    color: var(--text-primary-color, #fff);
+    display: grid;
+    height: 16px;
+    inset-inline-start: 30px;
+    place-items: center;
+    position: absolute;
+    top: calc(50% - 20px);
+    width: 16px;
+    --mdc-icon-size: 12px;
+  }
+
+  .style-segmented .targets {
+    background: ${FILL};
+    border-radius: var(--voice-announcement-chip-border-radius, var(--ha-border-radius-lg, 12px));
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .style-segmented .target {
+    background: transparent;
+    /* A last row with fewer speakers stretches, so the bar has no holes. */
+    flex: 1 1 calc((100% - (var(--columns, 4) - 1) * 4px) / var(--columns, 4) - 0.5px);
+    border-radius: calc(var(--voice-announcement-chip-border-radius, var(--ha-border-radius-lg, 12px)) - 4px);
+    flex-direction: column;
+    font-size: var(--ha-font-size-s, 12px);
+    gap: 4px;
+    justify-content: center;
+    line-height: 15px;
+    min-height: 72px;
+    padding: 6px 4px;
+    text-align: center;
+  }
+
+  .style-segmented .target:hover {
+    background: ${FILL};
+  }
+
+  .style-segmented .target span {
+    -webkit-box-orient: vertical;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  .style-segmented .target .target-icon {
+    color: inherit;
+    --mdc-icon-size: 24px;
+  }
+
+  .style-segmented .target[aria-pressed="true"] {
+    background: var(--voice-announcement-target-color, var(--primary-color));
+    color: var(--text-primary-color, #fff);
+  }
+
+  .style-segmented .target[aria-pressed="true"] .target-icon {
+    color: inherit;
+  }
+
+  .style-menu .targets-menu {
+    border-radius: var(--voice-announcement-chip-border-radius, var(--ha-border-radius-lg, 12px));
+    display: flex;
+    gap: 12px;
+    min-height: 56px;
+    padding: 6px 14px;
+    width: 100%;
+    --mdc-icon-size: 24px;
+  }
+
+  .targets-menu .menu-icon {
+    color: var(--primary-color);
+  }
+
+  .targets-menu .menu-text {
+    display: grid;
+    flex: 1;
+    line-height: 20px;
+    min-width: 0;
+  }
+
+  .targets-menu .menu-text > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .targets-menu .menu-label {
+    color: var(--secondary-text-color);
+    font-size: var(--ha-font-size-s, 12px);
+    font-weight: var(--ha-font-weight-normal, 400);
+    line-height: 16px;
+  }
+
+  .targets-menu .menu-arrow {
+    transition: transform 180ms ease-in-out;
+  }
+
+  .targets-menu[aria-expanded="true"] .menu-arrow {
+    transform: rotate(180deg);
+  }
+
+  .style-menu .targets {
+    display: none;
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    margin-top: 8px;
+  }
+
+  .style-menu .targets-menu[aria-expanded="true"] ~ .targets {
+    display: grid;
+  }
+
+  .style-menu .target {
+    background: transparent;
+    border-radius: var(--ha-border-radius-md, 8px);
+    font-weight: var(--ha-font-weight-normal, 400);
+    gap: 16px;
+    min-height: 44px;
+    padding: 0 14px;
+  }
+
+  .style-menu .target:hover {
+    background: ${FILL};
+  }
+
+  .style-menu .target span {
+    flex: 1;
+    white-space: nowrap;
+  }
+
+  .style-menu .target .target-icon,
+  .style-menu .target .check {
+    --mdc-icon-size: 24px;
+  }
+
+  .style-menu .target .check {
+    color: var(--secondary-text-color);
+    display: inline-flex;
+  }
+
+  .style-menu .target[aria-pressed="true"] .check {
+    color: var(--voice-announcement-target-color, var(--primary-color));
+  }
+
+  /* Messages */
+
+  :host([has-tts]) .message-box {
+    display: block;
+  }
+
+  .message-box {
+    align-self: start;
+    background: var(
+      --voice-announcement-input-background,
+      var(--ha-color-form-background, var(--secondary-background-color))
+    );
+    border: var(--voice-announcement-input-border, 0);
+    border-radius: var(--voice-announcement-input-border-radius, var(--ha-border-radius-lg, 12px));
+    grid-area: message;
+    overflow: hidden;
+  }
+
+  .message-box:has(.message:focus-visible) {
+    box-shadow: inset 0 0 0 2px var(--primary-color);
   }
 
   .composer {
     align-items: center;
-    gap: 8px;
-    grid-area: composer;
-    margin-bottom: 0;
+    height: 53px;
+    margin: 0;
+    padding-inline: 16px 8px;
   }
 
   :host([has-tts]) .composer {
     display: flex;
   }
 
-  :host([has-tts]:not([composing])) .layout-horizontal .composer,
-  :host([tab="voice"]) .layout-tabs :is(.composer, .quick),
-  :host([tab="text"]) .layout-tabs .button-frame,
-  :host([has-text]) .layout-composer .button-frame,
-  :host(:not([has-text])) .layout-composer .send-button {
-    display: none;
-  }
-
-  :host([tab="text"]) .layout-tabs .text-zone,
-  :host([has-text]) .layout-composer .composer {
-    grid-column: 1 / -1;
-  }
-
   .message {
-    background: var(--voice-announcement-input-background, var(--secondary-background-color));
-    border: var(--voice-announcement-input-border, 0);
-    border-radius: var(--voice-announcement-input-border-radius, 20px);
+    background: transparent;
+    border: 0;
     box-sizing: border-box;
     color: var(--primary-text-color);
     flex: 1;
     font: inherit;
-    font-size: var(--ha-font-size-m, 14px);
-    height: 40px;
+    font-size: var(--ha-font-size-l, 16px);
+    height: 100%;
     min-width: 0;
     outline: none;
-    padding: 0 16px;
-  }
-
-  .message:focus-visible {
-    box-shadow: 0 0 0 2px var(--primary-color);
+    padding: 0;
   }
 
   .message::placeholder {
     color: var(--secondary-text-color);
+    opacity: 1;
   }
 
   .send-button {
@@ -1153,14 +1594,119 @@ const CARD_CSS = `
     flex: none;
     height: 40px;
     justify-content: center;
+    margin-inline-start: 8px;
     padding: 0;
+    transition: background-color 180ms ease-in-out, color 180ms ease-in-out;
     width: 40px;
-    --mdc-icon-size: 20px;
+    --mdc-icon-size: 22px;
   }
 
+  .send-button:disabled {
+    background: transparent;
+    color: var(--secondary-text-color);
+    cursor: not-allowed;
+  }
+
+  .quick {
+    flex-wrap: var(--voice-announcement-quick-wrap, nowrap);
+    gap: 8px;
+    justify-content: var(--voice-announcement-quick-justify, flex-start);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 3px 12px 12px;
+    scrollbar-width: none;
+  }
+
+  :host([has-quick]) .quick {
+    display: flex;
+  }
+
+  .quick-message {
+    align-items: center;
+    background: var(
+      --voice-announcement-quick-background,
+      var(--ha-card-background, var(--card-background-color, #fff))
+    );
+    border: 1px solid var(--outline-color, var(--divider-color));
+    border-radius: var(--voice-announcement-quick-border-radius, 18px);
+    box-sizing: border-box;
+    color: var(--primary-text-color);
+    cursor: pointer;
+    display: inline-flex;
+    flex: none;
+    font: inherit;
+    font-size: var(--ha-font-size-m, 14px);
+    font-weight: var(--ha-font-weight-normal, 400);
+    gap: 8px;
+    height: 36px;
+    max-width: 100%;
+    padding: 0 14px;
+    transition: background-color 140ms ease;
+  }
+
+  .quick-message span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .quick-message ha-icon {
+    --mdc-icon-size: 18px;
+    color: var(--voice-announcement-quick-icon-color, var(--secondary-text-color));
+    margin-inline-start: -4px;
+  }
+
+  .quick-message:hover {
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--primary-text-color) 6%, transparent) 0 100%
+    );
+  }
+
+  .target:disabled,
+  .targets-menu:disabled,
+  .select-all:disabled,
+  .quick-message:disabled,
+  .tab:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* What is playing, and where, stays readable while the speakers can't be changed. */
+  :host([state="playing"]) .target[aria-pressed="true"]:disabled {
+    opacity: 1;
+  }
+
+  /* With the message box closed, the tile keeps its quick messages at hand. */
+  :host([has-tts]:not([composing])) .layout-horizontal .composer,
+  :host([has-tts]:not([composing], [has-quick])) .layout-horizontal .message-box,
+  :host([tab="voice"]) .layout-tabs .message-box,
+  :host([tab="text"]) .layout-tabs :is(.button-frame, .cancel-button),
+  :host([has-text]) .layout-composer .button-frame,
+  :host(:not([has-text])) .layout-composer .send-button {
+    display: none;
+  }
+
+  :host([has-tts]:not([composing])) .layout-horizontal .message-box {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    margin-inline: calc(-1 * var(--card-padding));
+  }
+
+  :host([has-tts]:not([composing])) .layout-horizontal .quick {
+    margin-block: -3px;
+    padding: 3px var(--card-padding);
+  }
+
+  :host(:not([has-text])) .layout-composer .composer {
+    padding-inline-end: 58px;
+  }
+
+  /* Tabs */
+
   .tabs {
-    background: var(--voice-announcement-tabs-background, var(--secondary-background-color));
-    border-radius: var(--voice-announcement-tabs-border-radius, 12px);
+    background: var(--voice-announcement-tabs-background, ${FILL});
+    border-radius: var(--voice-announcement-tabs-border-radius, var(--ha-border-radius-lg, 12px));
     gap: 4px;
     grid-area: tabs;
     padding: 4px;
@@ -1174,38 +1720,45 @@ const CARD_CSS = `
     align-items: center;
     background: transparent;
     border: 0;
-    border-radius: 8px;
-    color: var(--secondary-text-color);
+    border-radius: calc(var(--voice-announcement-tabs-border-radius, var(--ha-border-radius-lg, 12px)) - 4px);
+    color: var(--primary-text-color);
     cursor: pointer;
     display: inline-flex;
     flex: 1;
     font: inherit;
-    font-size: var(--ha-font-size-s, 13px);
+    font-size: var(--ha-font-size-m, 14px);
     font-weight: var(--ha-font-weight-medium, 500);
-    gap: 6px;
-    height: 32px;
+    gap: 8px;
+    height: 40px;
     justify-content: center;
-    --mdc-icon-size: 18px;
+    transition: background-color 180ms ease-in-out, color 180ms ease-in-out;
+    --mdc-icon-size: 20px;
   }
 
   .tab[aria-selected="true"] {
-    background: var(--voice-announcement-tab-selected-background, var(--card-background-color, #fff));
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
-    color: var(--primary-text-color);
+    background: var(--voice-announcement-tab-selected-background, var(--primary-color));
+    color: var(--voice-announcement-tab-selected-color, var(--text-primary-color, #fff));
   }
 `;
 
 const BADGE_CSS = `
   :host {
     display: inline-flex;
+    max-width: 100%;
     vertical-align: middle;
-    --voice-announcement-button-color: var(
+    --voice-announcement-active-color: var(--voice-announcement-configured-color);
+    --badge-background: var(
       --voice-announcement-badge-color,
       var(--ha-card-background, var(--card-background-color, #fff))
     );
+    --voice-announcement-button-color: var(--badge-background);
     --voice-announcement-button-color-recording: var(
       --voice-announcement-badge-color-recording,
-      var(--voice-announcement-active-color)
+      color-mix(in srgb, var(--voice-announcement-active-color) 86%, #000)
+    );
+    --voice-announcement-button-color-playing: var(
+      --voice-announcement-badge-color-playing,
+      var(--badge-background)
     );
     --voice-announcement-button-icon-color: var(
       --voice-announcement-badge-icon-color,
@@ -1217,6 +1770,7 @@ const BADGE_CSS = `
   ${BUTTON_STYLES}
 
   .record-button {
+    aspect-ratio: auto;
     border: var(
       --voice-announcement-badge-border,
       var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, #e0e0e0))
@@ -1224,11 +1778,75 @@ const BADGE_CSS = `
     border-radius: var(--voice-announcement-badge-border-radius, var(--ha-badge-border-radius, 18px));
     box-shadow: var(--voice-announcement-badge-shadow, var(--ha-card-box-shadow, none));
     box-sizing: border-box;
-    width: var(--voice-announcement-badge-size, var(--ha-badge-size, 36px));
+    display: inline-flex;
+    font: inherit;
+    gap: 8px;
+    height: var(--voice-announcement-badge-size, var(--ha-badge-size, 36px));
+    justify-content: center;
+    max-width: 100%;
+    min-width: var(--voice-announcement-badge-size, var(--ha-badge-size, 36px));
+  }
+
+  .record-button.recording {
+    border-color: transparent;
+    transform: none;
   }
 
   .record-button ha-icon {
+    flex: none;
     --mdc-icon-size: var(--voice-announcement-badge-icon-size, var(--ha-badge-icon-size, 18px));
+  }
+
+  .info {
+    display: none;
+    max-width: 180px;
+    min-width: 0;
+    text-align: start;
+  }
+
+  :host([show-text]) .record-button,
+  .record-button.recording {
+    padding: 0 12px 0 8px;
+  }
+
+  :host([show-text]) .info,
+  .record-button.recording .info {
+    display: grid;
+  }
+
+  .info > * {
+    letter-spacing: 0.1px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .label {
+    color: var(--secondary-text-color);
+    font-size: var(--ha-font-size-xs, 10px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    line-height: 12px;
+  }
+
+  .content {
+    color: var(--primary-text-color);
+    font-size: var(--ha-badge-font-size, var(--ha-font-size-s, 12px));
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--ha-font-weight-medium, 500);
+    line-height: 14px;
+  }
+
+  .record-button.recording .info > * {
+    color: inherit;
+  }
+
+  .live {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
   }
 `;
 
@@ -1239,7 +1857,8 @@ function adoptStyles(root, css) {
   // structure UIX and card-mod expect, and are shared between all instances.
   if (!STYLE_SHEETS.has(css)) {
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
+    // In a layer, so any rule from UIX or card-mod wins without !important or longer selectors.
+    sheet.replaceSync(`@layer voice-announcement {${css}}`);
     STYLE_SHEETS.set(css, sheet);
   }
   root.adoptedStyleSheets = [STYLE_SHEETS.get(css)];
@@ -1267,7 +1886,7 @@ class VoiceAnnouncementCard extends HTMLElement {
     this._selected = [];
     this._state = "idle";
     this._status = "";
-    this._timerText = "00:00";
+    this._timerText = "0:00";
     this._targetsSignature = "";
     this._labelsLanguage = undefined;
     this._tab = "voice";
@@ -1288,6 +1907,9 @@ class VoiceAnnouncementCard extends HTMLElement {
     this._stopPromise = undefined;
     this._startPromise = undefined;
     this._stopAfterStart = false;
+    this._menuOpen = false;
+    this._dragged = false;
+    this._pressedAt = undefined;
   }
 
   setConfig(config) {
@@ -1313,7 +1935,7 @@ class VoiceAnnouncementCard extends HTMLElement {
   }
 
   getCardSize() {
-    const base = this._getLayout() === "vertical" ? 2 : 1;
+    const base = ["vertical", "wide"].includes(this._getLayout()) ? 2 : 1;
     return base + Number(this._hasPicker()) + Number(this._hasTts()) + Number(this._quickMessages().length > 0);
   }
 
@@ -1331,12 +1953,14 @@ class VoiceAnnouncementCard extends HTMLElement {
   }
 
   connectedCallback() {
+    this._observeRows();
     this._updateUi();
   }
 
   disconnectedCallback() {
     this._clearTimers();
     window.clearTimeout(this._errorTimer);
+    this._resizeObserver?.disconnect();
     this._cleanupAudioGraph();
     this._stopTracks();
   }
@@ -1364,7 +1988,11 @@ class VoiceAnnouncementCard extends HTMLElement {
   }
 
   _isAutoHeight() {
-    return this._hasPicker() || this._hasTts();
+    return this._hasPicker() || this._hasTts() || this._getLayout() === "wide";
+  }
+
+  _isWide() {
+    return ["wide", "tabs"].includes(this._getLayout());
   }
 
   _isSingleSelect() {
@@ -1408,6 +2036,7 @@ class VoiceAnnouncementCard extends HTMLElement {
       recording_mode: RECORDING_MODES,
       selection_mode: SELECTION_MODES,
       layout: CARD_LAYOUTS,
+      target_style: TARGET_STYLES,
       input_profile: Object.keys(INPUT_PROFILES),
       output_profile: OUTPUT_PROFILES,
       transcoding: TRANSCODING_MODES,
@@ -1477,6 +2106,8 @@ class VoiceAnnouncementCard extends HTMLElement {
       this.shadowRoot.append(this._card);
     }
     const layout = this._getLayout();
+    const targetStyle = getTargetStyle(this._config, layout);
+    this._targetStyle = targetStyle;
     const container = document.createElement("div");
     container.className = `container layout-${layout}`;
     container.setAttribute("part", "container");
@@ -1495,14 +2126,39 @@ class VoiceAnnouncementCard extends HTMLElement {
           <ha-icon part="button-icon" icon="${DEFAULT_CONFIG.microphone_icon}"></ha-icon>
         </button>
       </div>
-      <div class="text-zone" part="text">
-        <div class="status" part="status" role="status"></div>
-        <div class="timer" part="timer"></div>
-      </div>
+      <span class="text-zone" part="text">
+        <span class="status" part="status"></span>
+        <span class="timer" part="timer"></span>
+      </span>
+      <span class="live" role="status"></span>
+      <button class="cancel-button icon-button" part="cancel" type="button">
+        <ha-icon icon="mdi:trash-can-outline"></ha-icon>
+      </button>
       <button class="compose-toggle icon-button" part="compose-toggle" type="button" aria-expanded="false">
         <ha-icon icon="mdi:keyboard-outline"></ha-icon>
       </button>
-      <div class="targets" part="targets" role="group"></div>
+      <div class="targets-section style-${targetStyle}" part="targets-section">
+        <div class="targets-header" part="targets-header">
+          <span class="section-label" part="section-label targets-label"></span>
+          <button class="select-all" part="select-all" type="button" data-target="*"
+            ${this._isSingleSelect() ? "hidden" : ""}></button>
+        </div>
+        <button class="targets-menu" part="targets-menu" type="button" aria-expanded="false">
+          <ha-icon class="menu-icon" part="menu-icon" icon="mdi:speaker-multiple"></ha-icon>
+          <span class="menu-text">
+            <span class="menu-label" part="menu-label"></span>
+            <span class="menu-value" part="menu-value"></span>
+          </span>
+          <ha-icon class="menu-arrow" part="menu-arrow" icon="mdi:chevron-down"></ha-icon>
+        </button>
+        <div class="targets" part="targets" role="group"></div>
+      </div>
+      <div class="message-box" part="message-box">
+      <form class="composer" part="composer">
+        <input class="message" part="input" type="text" maxlength="${MAX_MESSAGE_LENGTH}"
+          enterkeyhint="send" autocomplete="off" />
+        <button class="send-button" part="send" type="submit"><ha-icon icon="mdi:send"></ha-icon></button>
+      </form>
       <div class="quick" part="quick" role="group">
         ${this._quickMessages()
           .map(
@@ -1514,11 +2170,7 @@ class VoiceAnnouncementCard extends HTMLElement {
           )
           .join("")}
       </div>
-      <form class="composer" part="composer">
-        <input class="message" part="input" type="text" maxlength="${MAX_MESSAGE_LENGTH}"
-          enterkeyhint="send" autocomplete="off" />
-        <button class="send-button" part="send" type="submit"><ha-icon icon="mdi:send"></ha-icon></button>
-      </form>
+      </div>
     `;
     // Only the container is swapped, so nodes UIX or card-mod injected next to it survive updates.
     if (this._container) {
@@ -1534,14 +2186,26 @@ class VoiceAnnouncementCard extends HTMLElement {
     this._textElement = query(".text-zone");
     this._statusElement = query(".status");
     this._timerElement = query(".timer");
+    this._liveElement = query(".live");
+    this._cancelButton = query(".cancel-button");
+    this._targetsSection = this._hasPicker() ? query(".targets-section") : undefined;
     this._targetsElement = this._hasPicker() ? query(".targets") : undefined;
+    this._targetsMenu = query(".targets-menu");
     this._messageInput = query(".message");
     this._sendButton = query(".send-button");
     this._composeToggle = query(".compose-toggle");
     this._targetsSignature = "";
     this._labelsLanguage = undefined;
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = new ResizeObserver(() => {
+      this._updateColumns();
+      this._rows().forEach((row) => this._updateFades(row));
+    });
+    this._observeRows();
 
     this.setAttribute("layout", layout);
+    this.setAttribute("target-style", targetStyle);
+    this.setAttribute("recording-mode", this._config.recording_mode);
     this.setAttribute("tab", this._tab);
     this.toggleAttribute("auto-height", this._isAutoHeight());
     this.toggleAttribute("has-targets", this._hasPicker());
@@ -1558,22 +2222,57 @@ class VoiceAnnouncementCard extends HTMLElement {
     const button = this._button;
     button.addEventListener("click", (event) => this._onClick(event));
     button.addEventListener("pointerdown", (event) => this._onPointerDown(event));
-    button.addEventListener("pointerup", () => this._onHoldEnd());
+    button.addEventListener("pointerup", (event) => this._onPointerUp(event));
     button.addEventListener("pointercancel", () => this._onHoldEnd());
     button.addEventListener("keydown", (event) => this._onKey(event, true));
     button.addEventListener("keyup", (event) => this._onKey(event, false));
     button.addEventListener("blur", () => this._onHoldEnd());
     button.addEventListener("contextmenu", (event) => event.preventDefault());
-    this._targetsElement?.addEventListener("click", (event) => {
+    this._cancelButton?.addEventListener("click", () => this._cancelRecording());
+    this._cancelButton?.addEventListener("pointerdown", (event) => {
+      // With a second finger while the mic is held: cancel before the mic loses focus and sends.
+      if (this._isHoldMode()) {
+        event.preventDefault();
+        this._cancelRecording();
+      }
+    });
+    this._targetsSection?.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && this._menuOpen) {
+        event.stopPropagation();
+        this._toggleMenu(false);
+        this._targetsMenu.focus();
+      }
+    });
+    this._targetsElement?.addEventListener("pointerdown", (event) => this._dragRow(event));
+    this._targetsSection?.addEventListener("click", (event) => {
+      if (this._dragged) {
+        return;
+      }
+      if (event.target.closest(".targets-menu")) {
+        this._toggleMenu(!this._menuOpen);
+        return;
+      }
       const chip = event.target.closest("[data-target]");
       if (chip && !chip.disabled) {
         this._toggleTarget(chip.dataset.target);
+        if (this._menuOpen && this._isSingleSelect()) {
+          this._toggleMenu(false);
+          this._targetsMenu.focus();
+        }
       }
     });
     if (!this._container) {
       return;
     }
-    this._container.querySelector(".quick").addEventListener("click", (event) => {
+    for (const row of this._rows()) {
+      row.addEventListener("scroll", () => this._updateFades(row), { passive: true });
+    }
+    const quick = this._container.querySelector(".quick");
+    quick.addEventListener("pointerdown", (event) => this._dragRow(event));
+    quick.addEventListener("click", (event) => {
+      if (this._dragged) {
+        return;
+      }
       const chip = event.target.closest("[data-message]");
       if (chip && !chip.disabled) {
         this._sendText(chip.dataset.message);
@@ -1609,6 +2308,41 @@ class VoiceAnnouncementCard extends HTMLElement {
       this._sendText(message);
       this._messageInput.focus();
     });
+  }
+
+  _dragRow(event) {
+    // Touch and trackpads scroll the row on their own; this lets a mouse drag it too.
+    this._dragged = false;
+    const row = event.currentTarget;
+    if (event.pointerType !== "mouse" || event.button !== 0 || row.scrollWidth <= row.clientWidth) {
+      return;
+    }
+    const start = event.clientX + row.scrollLeft;
+    const move = (moveEvent) => {
+      if (!this._dragged && Math.abs(moveEvent.clientX - event.clientX) > 5) {
+        this._dragged = true;
+      }
+      if (this._dragged) {
+        row.scrollLeft = start - moveEvent.clientX;
+      }
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      // After the click that ends the drag, which must not pick a speaker.
+      window.setTimeout(() => {
+        this._dragged = false;
+      });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
+
+  _toggleMenu(open) {
+    this._menuOpen = open;
+    this._updateUi();
   }
 
   _toggleTarget(entityId) {
@@ -1675,6 +2409,7 @@ class VoiceAnnouncementCard extends HTMLElement {
       return;
     }
     event.preventDefault();
+    this._pressedAt = [event.clientX, event.clientY];
     try {
       this._button.setPointerCapture(event.pointerId);
     } catch (_err) {
@@ -1683,7 +2418,34 @@ class VoiceAnnouncementCard extends HTMLElement {
     await this._startRecording();
   }
 
+  async _onPointerUp(event) {
+    // The held button captures the pointer, so letting go over the cancel button is checked here.
+    const cancel = this._cancelButton?.getBoundingClientRect();
+    const [startX, startY] = this._pressedAt || [0, 0];
+    if (
+      this._isHoldMode() &&
+      this._state === "recording" &&
+      cancel?.width &&
+      // In a tiny card both buttons can touch, and holding still must always send.
+      Math.hypot(event.clientX - startX, event.clientY - startY) > CANCEL_SLIDE_PX &&
+      event.clientX >= cancel.left &&
+      event.clientX <= cancel.right &&
+      event.clientY >= cancel.top &&
+      event.clientY <= cancel.bottom
+    ) {
+      this._cancelRecording();
+      return;
+    }
+    await this._onHoldEnd();
+  }
+
   async _onKey(event, pressed) {
+    if (event.key === "Escape" && pressed && this._state === "recording") {
+      event.preventDefault();
+      event.stopPropagation();
+      this._cancelRecording();
+      return;
+    }
     if (!this._isHoldMode() || (event.key !== " " && event.key !== "Enter")) {
       return;
     }
@@ -1761,6 +2523,31 @@ class VoiceAnnouncementCard extends HTMLElement {
     }
   }
 
+  _cancelRecording() {
+    if (this._state !== "recording") {
+      return;
+    }
+    const recorder = this._recorder;
+    this._clearTimers();
+    this._recorder = undefined;
+    this._stopPromise = undefined;
+    try {
+      if (recorder && recorder.state !== "inactive") {
+        recorder.ondataavailable = null;
+        recorder.stop();
+      }
+    } catch (_err) {
+      // The recording is being thrown away, so a recorder that can't stop doesn't matter.
+    }
+    this._cleanupAudioGraph();
+    this._stopTracks();
+    this._chunks = [];
+    this._fallbackBuffers = [];
+    this._fallbackLength = 0;
+    this._timerText = "0:00";
+    this._flashStatus("card.cancelled");
+  }
+
   async _stopRecording() {
     if (this._state !== "recording" || !this._recorder) {
       return;
@@ -1834,7 +2621,7 @@ class VoiceAnnouncementCard extends HTMLElement {
       this._chunks = [];
       this._fallbackBuffers = [];
       this._fallbackLength = 0;
-      this._timerText = "00:00";
+      this._timerText = "0:00";
       this._updateUi();
     }
   }
@@ -2195,7 +2982,7 @@ class VoiceAnnouncementCard extends HTMLElement {
   _updateTimer() {
     const elapsed = Math.max(0, (performance.now() - this._startedAt) / 1000);
     const format = (seconds) =>
-      `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+      `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
     this._timerText = `${format(elapsed)} / ${format(Number(this._config.max_duration))}`;
     this._updateUi();
   }
@@ -2277,6 +3064,10 @@ class VoiceAnnouncementCard extends HTMLElement {
           ? "card.placeholder_hold"
           : "card.placeholder_toggle"
         : "card.placeholder";
+    this._cancelButton.setAttribute("aria-label", this._t("card.cancel"));
+    this._cancelButton.title = this._t("card.cancel");
+    this._container.querySelector(".targets-header .section-label").textContent = this._t("card.targets_aria");
+    this._container.querySelector(".menu-label").textContent = this._t("card.targets_aria");
     this._messageInput.placeholder = this._t(placeholderKey);
     this._messageInput.setAttribute("aria-label", this._t("card.placeholder"));
     this._sendButton.setAttribute("aria-label", this._t("card.send"));
@@ -2292,7 +3083,7 @@ class VoiceAnnouncementCard extends HTMLElement {
     }
     const busy = ["starting", "uploading", "playing"].includes(this._state);
     const isIdle = this._state === "idle" || this._state === "error" || this._state === "done";
-    const showsTimer = this._state === "recording" || (this._state === "uploading" && this._timerText !== "00:00");
+    const showsTimer = this._state === "recording" || (this._state === "uploading" && this._timerText !== "0:00");
     const status = this._state === "idle" ? this._idleStatus() : this._status;
 
     this._button.classList.toggle("recording", this._state === "recording");
@@ -2302,18 +3093,56 @@ class VoiceAnnouncementCard extends HTMLElement {
     this._button.setAttribute("aria-pressed", String(this._state === "recording"));
     this._button.setAttribute("aria-label", `${this._t("card.aria")}: ${status}`);
     this._button.title = status;
-    const icon = this._state === "uploading" || this._state === "playing"
-      ? normalizeIconName(this._config.speaker_icon) || DEFAULT_CONFIG.speaker_icon
-      : normalizeIconName(this._config.microphone_icon) || DEFAULT_CONFIG.microphone_icon;
+    const icon = this._stateIcon();
     if (this._iconElement.getAttribute("icon") !== icon) {
       this._iconElement.setAttribute("icon", icon);
     }
     this._statusElement.textContent = status;
-    this._timerElement.textContent = showsTimer ? this._timerText : this._targetLabel();
+    // Announced apart from the visible text, which can be inside the button and has a running timer.
+    if (this._liveElement && this._liveElement.textContent !== status) {
+      this._liveElement.textContent = status;
+    }
+    const [timer, limit] = showsTimer ? this._timerText.split(" / ") : [this._targetLabel()];
+    this._timerElement.textContent = timer;
+    if (limit) {
+      const element = document.createElement("span");
+      element.className = "timer-limit";
+      element.setAttribute("part", "timer-limit");
+      element.textContent = ` / ${limit}`;
+      this._timerElement.append(element);
+    }
     this.toggleAttribute("hide-timer", this._config.show_timer === false);
     this.setAttribute("state", this._state);
     this._updateTargets(isIdle);
     this._updateComposer(isIdle);
+  }
+
+  _stateIcon() {
+    const configured = (key) => normalizeIconName(this._config[key]) || DEFAULT_CONFIG[key];
+    if (this._state === "uploading") {
+      return "mdi:progress-upload";
+    }
+    if (this._state === "playing") {
+      return configured("speaker_icon");
+    }
+    if (this._state === "error") {
+      return "mdi:alert-circle-outline";
+    }
+    if (this._state === "recording" && !this._isHoldMode()) {
+      return "mdi:send";
+    }
+    return configured("microphone_icon");
+  }
+
+  _placeText() {
+    // The wide button carries the status inside. Typing in the tabs layout hides that button.
+    const parent =
+      this._isWide() && !(this._getLayout() === "tabs" && this._tab === "text")
+        ? this._button
+        : this._container;
+    if (this._textElement.parentElement !== parent) {
+      parent.append(this._textElement);
+    }
   }
 
   _updateComposer(isIdle) {
@@ -2321,6 +3150,7 @@ class VoiceAnnouncementCard extends HTMLElement {
       return;
     }
     this._updateLabels();
+    this._placeText();
     const canSend = this._hasTts() && isIdle && Boolean(this._hass) && this._activeTargets().length > 0;
     const hasText = this._messageInput.value.trim().length > 0;
     this.toggleAttribute("has-text", hasText);
@@ -2346,21 +3176,30 @@ class VoiceAnnouncementCard extends HTMLElement {
     if (!this._targetsElement) {
       return;
     }
+    const style = this._targetStyle;
+    const single = this._isSingleSelect();
     const available = this._targets.filter((entityId) => this._isAvailable(entityId));
-    const allChip = {
-      id: "*",
-      name: this._t("card.all"),
-      pressed: available.length > 0 && available.every((entityId) => this._selected.includes(entityId)),
-      disabled: !available.length,
-    };
+    const allSelected = available.length > 0 && available.every((entityId) => this._selected.includes(entityId));
+    const showsIcons = style !== "row";
     const chips = [
-      ...(this._isSingleSelect() ? [] : [allChip]),
+      // The grid has this shortcut in its header.
+      ...(single || style === "grid"
+        ? []
+        : [
+            {
+              id: "*",
+              name: this._t("card.all"),
+              icon: showsIcons ? "mdi:speaker-multiple" : "",
+              pressed: allSelected,
+              disabled: !available.length,
+            },
+          ]),
       ...this._targets.map((entityId) => {
         const options = this._targetOptions.get(entityId);
         return {
           id: entityId,
           name: this._targetName(entityId),
-          icon: normalizeIconName(options?.icon),
+          icon: normalizeIconName(options?.icon) || (showsIcons ? "mdi:speaker" : ""),
           color: options?.color ? computeCssColor(options.color) : "",
           pressed: this._selected.includes(entityId) && this._isAvailable(entityId),
           disabled: !this._isAvailable(entityId),
@@ -2369,7 +3208,8 @@ class VoiceAnnouncementCard extends HTMLElement {
     ];
     // Rebuild only when the chips' content changes, so toggling a chip keeps keyboard focus.
     const signature = JSON.stringify(chips.map(({ name, icon, color }) => [name, icon, color]));
-    if (signature !== this._targetsSignature) {
+    const rebuild = signature !== this._targetsSignature;
+    if (rebuild) {
       this._targetsSignature = signature;
       this._targetsElement.setAttribute("aria-label", this._t("card.targets_aria"));
       this._targetsElement.innerHTML = chips
@@ -2378,21 +3218,89 @@ class VoiceAnnouncementCard extends HTMLElement {
             <button class="target${chip.icon ? " has-icon" : ""}" part="target" type="button"
               data-target="${escapeHtml(chip.id)}"
               ${chip.color ? `style="--voice-announcement-target-color: ${escapeHtml(chip.color)}"` : ""}>
-              <ha-icon class="check" icon="mdi:check"></ha-icon>
               ${chip.icon ? `<ha-icon class="target-icon" part="target-icon" icon="${escapeHtml(chip.icon)}"></ha-icon>` : ""}
-              <span>${escapeHtml(chip.name)}</span>
+              <span class="target-name" part="target-name">${escapeHtml(chip.name)}</span>
+              <ha-icon class="check" part="target-check" icon="mdi:check"></ha-icon>
             </button>`
         )
         .join("");
     }
     this._targetsElement.querySelectorAll("[data-target]").forEach((element, index) => {
-      element.setAttribute("aria-pressed", String(chips[index].pressed));
-      element.disabled = chips[index].disabled || !enabled;
+      const { pressed, disabled } = chips[index];
+      element.setAttribute("aria-pressed", String(pressed));
+      element.disabled = disabled || !enabled;
+      const icon = this._checkIcon(pressed);
+      const check = element.querySelector(".check");
+      if (check.getAttribute("icon") !== icon) {
+        check.setAttribute("icon", icon);
+      }
     });
+
+    if (rebuild) {
+      this._updateColumns();
+      requestAnimationFrame(() => {
+        this._revealSelected();
+        this._updateFades(this._targetsElement);
+      });
+    }
+
+    const selectAll = this._targetsSection.querySelector(".select-all");
+    selectAll.textContent = this._t(allSelected ? "card.none" : "card.all");
+    selectAll.disabled = !enabled || !available.length;
+    const isOpen = this._menuOpen && enabled;
+    this._targetsMenu.setAttribute("aria-expanded", String(isOpen));
+    this._targetsMenu.disabled = !enabled;
+    this._targetsMenu.querySelector(".menu-value").textContent = this._targetLabel() || this._t("card.choose_target");
+  }
+
+  _rows() {
+    return [this._targetsElement, this._container?.querySelector(".quick")].filter(Boolean);
+  }
+
+  _observeRows() {
+    this._rows().forEach((row) => this._resizeObserver?.observe(row));
+  }
+
+  _updateFades(row) {
+    // Rounding can leave the scroll position a pixel short of the end.
+    const scrolled = Math.abs(row.scrollLeft);
+    row.classList.toggle("fades-start", scrolled > 1);
+    row.classList.toggle("fades-end", row.scrollWidth - row.clientWidth - scrolled > 1);
+  }
+
+  _updateColumns() {
+    // As many columns as fit, then as few as still need the same rows: 4 speakers make 2 + 2, not 3 + 1.
+    const minimum = { grid: 140, segmented: 72 }[this._targetStyle];
+    const width = this._targetsElement?.clientWidth;
+    if (!minimum || !width) {
+      return;
+    }
+    const count = this._targetsElement.children.length;
+    const fitting = Math.max(1, Math.floor((width + 8) / (minimum + 8)));
+    const columns = Math.ceil(count / Math.ceil(count / fitting));
+    this._targetsElement.style.setProperty("--columns", String(columns));
+  }
+
+  _revealSelected() {
+    const row = this._targetsElement;
+    const chip = row.querySelector('[aria-pressed="true"]');
+    if (chip && chip.offsetLeft + chip.offsetWidth > row.clientWidth) {
+      row.scrollLeft = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2;
+    }
+  }
+
+  _checkIcon(pressed) {
+    if (this._targetStyle === "menu") {
+      if (this._isSingleSelect()) {
+        return pressed ? "mdi:radiobox-marked" : "mdi:radiobox-blank";
+      }
+      return pressed ? "mdi:checkbox-marked" : "mdi:checkbox-blank-outline";
+    }
+    return this._state === "playing" ? "mdi:volume-high" : "mdi:check";
   }
 
   _applyStyles() {
-    this.style.setProperty("--voice-announcement-active-color", computeCssColor(this._config.active_color));
+    this.style.setProperty("--voice-announcement-configured-color", computeCssColor(this._config.active_color));
     const styles = [
       [this._button, this._config.button_css, SAFE_BUTTON_CSS_PROPERTIES],
       [this._statusElement, this._config.status_css, SAFE_STATUS_CSS_PROPERTIES],
@@ -2434,7 +3342,12 @@ class VoiceAnnouncementBadge extends VoiceAnnouncementCard {
         <button class="record-button" part="badge button" type="button" aria-pressed="false">
           <span class="center-pulse" part="center-pulse" aria-hidden="true"></span>
           <ha-icon part="badge-icon button-icon" icon="${DEFAULT_CONFIG.microphone_icon}"></ha-icon>
+          <span class="info" part="info">
+            <span class="label" part="label"></span>
+            <span class="content" part="content"></span>
+          </span>
         </button>
+        <span class="live" role="status"></span>
         <span hidden part="status"></span>
         <span hidden part="timer"></span>
       `;
@@ -2442,18 +3355,69 @@ class VoiceAnnouncementBadge extends VoiceAnnouncementCard {
       this._iconElement = this.shadowRoot.querySelector("ha-icon");
       this._statusElement = this.shadowRoot.querySelector('[part="status"]');
       this._timerElement = this.shadowRoot.querySelector('[part="timer"]');
+      this._liveElement = this.shadowRoot.querySelector(".live");
+      this._labelElement = this.shadowRoot.querySelector(".label");
+      this._contentElement = this.shadowRoot.querySelector(".content");
       this._attachHandlers();
     }
+    this.toggleAttribute("show-text", this._config.show_text === true);
+    this.setAttribute("recording-mode", this._config.recording_mode);
     this._applyStyles();
     this._updateUi();
   }
 
   _updateUi() {
     super._updateUi();
-    if (this._button && this._state === "recording") {
+    if (!this._button || !this._config) {
+      return;
+    }
+    const target = this._targetLabel();
+    const content = {
+      idle: target || this._t("card.choose_target"),
+      recording: this._timerText.split(" / ")[0],
+      playing: this._t("card.playing_short"),
+    };
+    this._labelElement.textContent = this._state === "idle" ? this._t("card.announce") : target;
+    this._contentElement.textContent = content[this._state] ?? this._status;
+    if (this._state === "recording") {
       this._button.title = `${this._status} ${this._timerText}`;
     }
   }
+}
+
+// Drawings for the native image picker, in the size and tones of Home Assistant's own.
+// Each shape is x, y, width, height, radius and whether it stands out.
+const PREVIEWS = {
+  horizontal: [[8, 8, 12, 12, 6, 1], [25, 9, 28, 4, 2, 1], [25, 16, 42, 3, 1.5], [8, 26, 24, 9, 3, 1], [35, 26, 24, 9, 3], [62, 26, 24, 9, 3], [8, 40, 78, 12, 4]],
+  vertical: [[36, 7, 22, 15, 6, 1], [38, 25, 18, 3, 1.5, 1], [8, 32, 24, 8, 3, 1], [35, 32, 24, 8, 3], [62, 32, 24, 8, 3], [8, 44, 78, 9, 3]],
+  wide: [[8, 8, 78, 13, 5], [10, 10, 18, 9, 3.5, 1], [8, 25, 78, 13, 5, 1], [8, 42, 78, 10, 4]],
+  composer: [[8, 8, 30, 4, 2, 1], [8, 15, 22, 3, 1.5], [8, 23, 24, 9, 3, 1], [35, 23, 24, 9, 3], [62, 23, 24, 9, 3], [8, 37, 78, 15, 4], [73, 39.5, 10, 10, 5, 1]],
+  tabs: [[8, 8, 78, 11, 4], [10, 10, 37, 7, 2.5, 1], [8, 24, 24, 9, 3, 1], [35, 24, 24, 9, 3], [62, 24, 24, 9, 3], [8, 38, 78, 14, 4, 1]],
+  row: [[8, 23, 26, 14, 5, 1], [38, 23, 26, 14, 5], [68, 23, 18, 14, 5]],
+  grid: [[8, 12, 24, 16, 4, 1], [35, 12, 24, 16, 4], [62, 12, 24, 16, 4], [8, 32, 24, 16, 4], [35, 32, 24, 16, 4], [62, 32, 24, 16, 4]],
+  segmented: [[8, 18, 78, 24, 7], [10.5, 20.5, 19, 19, 5, 1], [36, 28, 10, 4, 2], [55, 28, 10, 4, 2], [73, 28, 10, 4, 2]],
+  menu: [[8, 8, 78, 14, 4, 1], [12, 28, 6, 6, 1.5, 1], [23, 29.5, 34, 3, 1.5], [12, 38, 6, 6, 1.5], [23, 39.5, 26, 3, 1.5], [12, 48, 6, 6, 1.5], [23, 49.5, 30, 3, 1.5]],
+};
+
+function previewImage(name) {
+  const draw = (paper, ink, border, soft, strong) => {
+    const shapes = PREVIEWS[name]
+      .map(
+        ([x, y, width, height, radius, stands]) =>
+          `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" fill="${ink}" fill-opacity="${stands ? strong : soft}"/>`
+      )
+      .join("");
+    return `data:image/svg+xml,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="94" height="60" viewBox="0 0 94 60" fill="none">` +
+        `<rect width="94" height="60" rx="8" fill="${paper}"/>` +
+        `<rect x="0.5" y="0.5" width="93" height="59" rx="7.5" stroke="${ink}" stroke-opacity="${border}"/>` +
+        `${shapes}</svg>`
+    )}`;
+  };
+  return {
+    src: draw("white", "black", 0.12, 0.12, 0.32),
+    src_dark: draw("#1C1C1C", "white", 0.24, 0.24, 0.48),
+  };
 }
 
 class VoiceAnnouncementCardEditor extends HTMLElement {
@@ -2529,12 +3493,22 @@ class VoiceAnnouncementCardEditor extends HTMLElement {
     return this._config?.type === `custom:${VOICE_ANNOUNCEMENT_BADGE_TAG}`;
   }
 
-  _options(values, prefix, withDescription = false) {
-    return values.map((value) => ({
-      value,
-      label: this._t(`${prefix}${value}`),
-      ...(withDescription ? { description: this._t(`${prefix}${value}.desc`) } : {}),
-    }));
+  _options(values, prefix) {
+    return values.map((value) => ({ value, label: this._t(`${prefix}${value}`) }));
+  }
+
+  _pictures(values, prefix) {
+    return {
+      select: {
+        mode: "box",
+        box_max_columns: 2,
+        options: this._options(values, prefix).map((option) => ({
+          ...option,
+          image: previewImage(option.value),
+          disabled: TEXT_LAYOUTS.includes(option.value) && !this._config?.tts_engine,
+        })),
+      },
+    };
   }
 
   _schema() {
@@ -2543,7 +3517,7 @@ class VoiceAnnouncementCardEditor extends HTMLElement {
     const number = (min, max, step) => ({
       number: { mode: "box", min, max, step, unit_of_measurement: "s" },
     });
-    const css = (name) => ({ name, selector: { text: { multiline: true } } });
+    const styles = ["button_css", "status_css", "timer_css", "text_css"].filter((name) => this._config?.[name]);
     const transcodeField = (name) => ({
       name,
       selector: {
@@ -2584,64 +3558,37 @@ class VoiceAnnouncementCardEditor extends HTMLElement {
         },
       },
       ...cardOnly([
-        {
-          name: "layout",
-          selector: { select: { mode: "box", options: this._options(CARD_LAYOUTS, "option.", true) } },
-        },
+        { name: "layout", required: true, selector: this._pictures(CARD_LAYOUTS, "option.") },
       ]),
       {
         name: "recording_mode",
-        selector: { select: { mode: "box", options: this._options(RECORDING_MODES, "option.", true) } },
+        required: true,
+        selector: { button_toggle: { options: this._options(RECORDING_MODES, "option.") } },
       },
       ...cardOnly(
         getTargets(this._config).length > 1
           ? [
               {
-                name: "selection_mode",
-                selector: {
-                  select: { mode: "box", options: this._options(SELECTION_MODES, "option.", true) },
-                },
+                name: "speakers",
+                type: "expandable",
+                flatten: true,
+                icon: "mdi:speaker-multiple",
+                schema: [
+                  {
+                    name: "target_style",
+                    required: true,
+                    selector: this._pictures(TARGET_STYLES, "target_style."),
+                  },
+                  {
+                    name: "selection_mode",
+                    required: true,
+                    selector: { button_toggle: { options: this._options(SELECTION_MODES, "option.") } },
+                  },
+                ],
               },
             ]
           : []
       ),
-      {
-        name: "appearance",
-        type: "expandable",
-        flatten: true,
-        icon: "mdi:palette-outline",
-        schema: [
-          {
-            name: "",
-            type: "grid",
-            schema: [
-              { name: "microphone_icon", selector: { icon: {} } },
-              { name: "speaker_icon", selector: { icon: {} } },
-            ],
-          },
-          { name: "active_color", selector: { ui_color: { default_color: DEFAULT_CONFIG.active_color } } },
-          ...cardOnly([{ name: "show_timer", selector: { boolean: {} } }]),
-        ],
-      },
-      {
-        name: "recording",
-        type: "expandable",
-        flatten: true,
-        icon: "mdi:microphone-settings",
-        schema: [
-          {
-            name: "",
-            type: "grid",
-            schema: [
-              { name: "max_duration", selector: number(1, 120, 1) },
-              { name: "min_duration", selector: number(0, 30, 0.1) },
-            ],
-          },
-          { name: "auto_play", selector: { boolean: {} } },
-          { name: "announce", selector: { boolean: {} } },
-          { name: "playback_start_delay", selector: number(0, 15, 0.1) },
-        ],
-      },
       ...cardOnly([
         {
           name: "tts",
@@ -2681,6 +3628,43 @@ class VoiceAnnouncementCardEditor extends HTMLElement {
         },
       ]),
       {
+        name: "appearance",
+        type: "expandable",
+        flatten: true,
+        icon: "mdi:palette-outline",
+        schema: [
+          {
+            name: "",
+            type: "grid",
+            schema: [
+              { name: "microphone_icon", selector: { icon: {} } },
+              { name: "speaker_icon", selector: { icon: {} } },
+            ],
+          },
+          { name: "active_color", selector: { ui_color: { default_color: DEFAULT_CONFIG.active_color } } },
+          { name: isBadge ? "show_text" : "show_timer", selector: { boolean: {} } },
+        ],
+      },
+      {
+        name: "recording",
+        type: "expandable",
+        flatten: true,
+        icon: "mdi:microphone-settings",
+        schema: [
+          {
+            name: "",
+            type: "grid",
+            schema: [
+              { name: "max_duration", selector: number(1, 120, 1) },
+              { name: "min_duration", selector: number(0, 30, 0.1) },
+            ],
+          },
+          { name: "auto_play", selector: { boolean: {} } },
+          { name: "announce", selector: { boolean: {} } },
+          { name: "playback_start_delay", selector: number(0, 15, 0.1) },
+        ],
+      },
+      {
         name: "audio",
         type: "expandable",
         flatten: true,
@@ -2710,13 +3694,18 @@ class VoiceAnnouncementCardEditor extends HTMLElement {
           { name: "output_passthrough_rules", selector: { object: {} } },
         ],
       },
-      {
-        name: "styles",
-        type: "expandable",
-        flatten: true,
-        icon: "mdi:code-braces",
-        schema: [css("button_css"), ...cardOnly([css("status_css"), css("timer_css"), css("text_css")])],
-      },
+      // UIX and card-mod style everything; these fields only stay for the cards that use them.
+      ...(styles.length
+        ? [
+            {
+              name: "styles",
+              type: "expandable",
+              flatten: true,
+              icon: "mdi:code-braces",
+              schema: styles.map((name) => ({ name, selector: { text: { multiline: true } } })),
+            },
+          ]
+        : []),
     ];
   }
 
@@ -2728,6 +3717,7 @@ class VoiceAnnouncementCardEditor extends HTMLElement {
       ...config,
       entities: getTargetItems(config),
       quick_messages: getQuickMessageItems(config),
+      target_style: getTargetStyle(config, config.layout),
       tts_language: config.tts_language ?? "",
     };
     for (const [name, field] of Object.entries(TRANSCODE_FIELDS)) {
@@ -2748,6 +3738,15 @@ class VoiceAnnouncementCardEditor extends HTMLElement {
       } else {
         next[key] = item;
       }
+    }
+
+    // The form shows the style each layout comes with; only a different one is a choice to keep.
+    const inherited = getTargetStyle(this._config, this._config.layout);
+    const followsLayout = !this._config.target_style && (value.target_style ?? inherited) === inherited;
+    if (followsLayout || value.target_style === getTargetStyle({}, next.layout)) {
+      delete next.target_style;
+    } else {
+      next.target_style = value.target_style;
     }
 
     const quickMessages = getQuickMessageItems({ quick_messages: value.quick_messages ?? [] }).map((item) =>
@@ -2868,6 +3867,9 @@ class VoiceAnnouncementCardEditor extends HTMLElement {
     }
     if (String(name).endsWith("_css")) {
       return this._t("helper.css");
+    }
+    if (name === "layout" && this._config?.tts_engine) {
+      return undefined;
     }
     const key = `helper.${name}`;
     const text = this._t(key);
