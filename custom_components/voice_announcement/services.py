@@ -9,11 +9,7 @@ from typing import Any
 from urllib.parse import quote
 
 from homeassistant.components.media_player import (
-    ATTR_MEDIA_ANNOUNCE,
-    ATTR_MEDIA_CONTENT_ID,
-    ATTR_MEDIA_CONTENT_TYPE,
     DOMAIN as MEDIA_PLAYER_DOMAIN,
-    SERVICE_PLAY_MEDIA,
     MediaPlayerEntityFeature,
 )
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_SUPPORTED_FEATURES
@@ -50,6 +46,13 @@ ATTR_LANGUAGE = "language"
 ATTR_VOICE = "voice"
 ATTR_CACHE = "cache"
 LAST_RECORDING = "last"
+
+# media_player.play_media and its fields. Home Assistant 2027.1 deprecates its own constants
+# for these, and the enums that replace them only exist since 2026.11.
+SERVICE_PLAY_MEDIA = "play_media"
+ATTR_MEDIA_ANNOUNCE = "announce"
+ATTR_MEDIA_CONTENT_ID = "media_content_id"
+ATTR_MEDIA_CONTENT_TYPE = "media_content_type"
 
 PLAY_SCHEMA = vol.All(
     vol.Schema(
