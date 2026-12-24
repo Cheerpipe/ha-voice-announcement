@@ -73,6 +73,15 @@ const RECORDING_STOP_TIMEOUT_MS = 5000;
 const FALLBACK_SAMPLE_RATE = 16000;
 const FALLBACK_BUFFER_SIZE = 4096;
 const PLAYBACK_STATUS_MIN_MS = 1000;
+// Microphone loudness, in dBFS, at which the glow is off and at its largest. The browser's
+// automatic gain brings a normal voice up to between -25 and -7.
+const LEVEL_MIN_DB = -50;
+const LEVEL_MAX_DB = -5;
+// Above 1, sets loud sounds further apart from quiet ones.
+const LEVEL_CURVE = 1.5;
+// The glow rises quickly with the voice and falls more slowly, so it doesn't flicker.
+const LEVEL_ATTACK_MS = 40;
+const LEVEL_RELEASE_MS = 120;
 const PLAYBACK_STATUS_PADDING_MS = 500;
 const ERROR_STATUS_MS = 5000;
 const CANCEL_SLIDE_PX = 24;
@@ -731,6 +740,14 @@ const BUTTON_STYLES = `
     transform: scale(0.96);
   }
 
+  /* Paused, with the microphone level (0 to 1) choosing the point of the animation to show. */
+  .record-button.recording.metered {
+    animation: var(
+      --voice-announcement-button-recording-animation,
+      voice-announcement-level 1s linear calc(var(--voice-announcement-level, 0) * -1s) both paused
+    );
+  }
+
   .record-button:disabled {
     cursor: not-allowed;
     opacity: 0.5;
@@ -766,6 +783,11 @@ const BUTTON_STYLES = `
     display: var(--voice-announcement-center-pulse-display-recording, block);
   }
 
+  .record-button.recording.metered .center-pulse {
+    animation: voice-announcement-center-level 1s linear
+      calc(var(--voice-announcement-level, 0) * -1s) both paused;
+  }
+
   .record-button ha-icon {
     pointer-events: none;
     position: relative;
@@ -784,6 +806,29 @@ const BUTTON_STYLES = `
     100% {
       box-shadow: 0 0 0 0
         color-mix(in srgb, var(--voice-announcement-active-color) 0%, transparent);
+    }
+  }
+
+  @keyframes voice-announcement-level {
+    from {
+      box-shadow: 0 0 0 0
+        color-mix(in srgb, var(--voice-announcement-active-color) 70%, transparent);
+    }
+    to {
+      box-shadow: 0 0 var(--voice-announcement-pulse-size, 14px)
+        calc(var(--voice-announcement-pulse-size, 14px) / 2)
+        color-mix(in srgb, var(--voice-announcement-active-color) 70%, transparent);
+    }
+  }
+
+  @keyframes voice-announcement-center-level {
+    from {
+      opacity: 0;
+      transform: scale(var(--voice-announcement-center-pulse-scale-min, 0.24));
+    }
+    to {
+      opacity: var(--voice-announcement-center-pulse-opacity, 0.6);
+      transform: scale(var(--voice-announcement-center-pulse-scale-max, 1.18));
     }
   }
 
@@ -1897,6 +1942,8 @@ class VoiceAnnouncementCard extends HTMLElement {
     this._sourceNode = undefined;
     this._processorNode = undefined;
     this._silentGainNode = undefined;
+    this._analyserNode = undefined;
+    this._levelFrame = undefined;
     this._fallbackBuffers = [];
     this._fallbackSampleRate = 0;
     this._fallbackLength = 0;
@@ -2512,6 +2559,7 @@ class VoiceAnnouncementCard extends HTMLElement {
       await this._startBestRecorder(stream);
       this._setState("recording", this._isHoldMode() ? "card.release" : "card.tap_send");
       this._startTimers();
+      this._startLevelMeter(stream);
       if (this._stopAfterStart) {
         this._stopAfterStart = false;
         await this._stopRecording();
@@ -2737,11 +2785,61 @@ class VoiceAnnouncementCard extends HTMLElement {
     };
   }
 
+  _startLevelMeter(stream) {
+    try {
+      // The WAV fallback already has the microphone in an audio graph.
+      if (!this._audioContext) {
+        this._audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        this._sourceNode = this._audioContext.createMediaStreamSource(stream);
+        this._audioContext.resume().catch(() => undefined);
+      }
+      this._analyserNode = this._audioContext.createAnalyser();
+      this._analyserNode.fftSize = 1024;
+      this._sourceNode.connect(this._analyserNode);
+    } catch (err) {
+      // Only the glow depends on this: without a level it keeps pulsing on its own.
+      console.warn("Voice Announcement: microphone level unavailable", err);
+      return;
+    }
+
+    const samples = new Float32Array(this._analyserNode.fftSize);
+    let level = 0;
+    let lastFrame = performance.now();
+    const update = () => {
+      this._levelFrame = requestAnimationFrame(update);
+      // Browsers can hold the audio context until the first tap on the page has ended.
+      const isRunning = this._audioContext.state === "running";
+      this._button.classList.toggle("metered", isRunning);
+      if (!isRunning) {
+        return;
+      }
+      this._analyserNode.getFloatTimeDomainData(samples);
+      const power = samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length;
+      const decibels = 10 * Math.log10(power || Number.MIN_VALUE);
+      const loudness = (decibels - LEVEL_MIN_DB) / (LEVEL_MAX_DB - LEVEL_MIN_DB);
+      const target = Math.min(1, Math.max(0, loudness)) ** LEVEL_CURVE;
+      const now = performance.now();
+      const smoothing = target > level ? LEVEL_ATTACK_MS : LEVEL_RELEASE_MS;
+      level += (target - level) * (1 - Math.exp((lastFrame - now) / smoothing));
+      lastFrame = now;
+      this._button.style.setProperty("--voice-announcement-level", level.toFixed(3));
+    };
+    this._levelFrame = requestAnimationFrame(update);
+  }
+
+  _stopLevelMeter() {
+    cancelAnimationFrame(this._levelFrame);
+    this._levelFrame = undefined;
+    this._button?.classList.remove("metered");
+    this._button?.style.removeProperty("--voice-announcement-level");
+  }
+
   _cleanupAudioGraph() {
+    this._stopLevelMeter();
     if (this._processorNode) {
       this._processorNode.onaudioprocess = null;
     }
-    for (const node of [this._processorNode, this._sourceNode, this._silentGainNode]) {
+    for (const node of [this._processorNode, this._sourceNode, this._silentGainNode, this._analyserNode]) {
       try {
         node?.disconnect();
       } catch (_err) {
@@ -2751,6 +2849,7 @@ class VoiceAnnouncementCard extends HTMLElement {
     this._processorNode = undefined;
     this._sourceNode = undefined;
     this._silentGainNode = undefined;
+    this._analyserNode = undefined;
     if (this._audioContext && this._audioContext.state !== "closed") {
       this._audioContext.close?.().catch(() => undefined);
     }
