@@ -72,7 +72,19 @@ const RECORDING_TIMESLICE_MS = 250;
 const RECORDING_STOP_TIMEOUT_MS = 5000;
 const FALLBACK_SAMPLE_RATE = 16000;
 const FALLBACK_BUFFER_SIZE = 4096;
+// Microphones can take over a second to deliver sound after the browser says they're on.
+const MICROPHONE_READY_TIMEOUT_MS = 4000;
+// Accepts a microphone once its recording has had data for this long: a short time if its sound
+// can't be measured, and longer if it's measured and silent.
+const MICROPHONE_UNMEASURED_MS = 300;
+const MICROPHONE_SILENCE_MS = 1000;
+const MICROPHONE_POLL_MS = 20;
 const PLAYBACK_STATUS_MIN_MS = 1000;
+const PLAYBACK_POLL_MS = 100;
+const UI_YIELD_MAX_MS = 50;
+const PLAYBACK_START_TIMEOUT_MS = 30000;
+// How long a speaker may keep playing past the expected end before the card stops waiting.
+const PLAYBACK_OVERRUN_MS = 5000;
 // Microphone loudness, in dBFS, at which the glow is off and at its largest. The browser's
 // automatic gain brings a normal voice up to between -25 and -7.
 const LEVEL_MIN_DB = -50;
@@ -281,7 +293,7 @@ const STRINGS = {
     "helper.min_duration": "Shorter recordings are discarded, so accidental taps aren't sent.",
     "helper.auto_play": "Plays the announcement as soon as it's uploaded.",
     "helper.announce": "On speakers that support it, music is lowered during the announcement and resumes afterwards.",
-    "helper.playback_start_delay": "How long the card waits before showing that it's playing. Match it to how long your speakers take to start.",
+    "helper.playback_start_delay": "Only for speakers that don't report when they start playing: how long the card waits before showing that they are.",
     "helper.input_profile": "Which recording format the browser tries first. This browser will record {mime}.",
     "helper.input_mime_candidates": "Overrides the recording format order. Leave empty to use the recording format above.",
     "helper.transcode": "Leave empty to use the speaker profile's default.",
@@ -443,7 +455,7 @@ const STRINGS = {
     "helper.min_duration": "Las grabaciones más cortas se descartan, así no se envían toques accidentales.",
     "helper.auto_play": "Reproduce el anuncio apenas termina de subirse.",
     "helper.announce": "En los altavoces compatibles, la música baja durante el anuncio y luego continúa.",
-    "helper.playback_start_delay": "Cuánto espera la tarjeta antes de indicar que está reproduciendo. Ajústalo a lo que tardan tus altavoces en empezar.",
+    "helper.playback_start_delay": "Solo para altavoces que no informan cuándo empiezan a reproducir: cuánto espera la tarjeta antes de indicarlo.",
     "helper.input_profile": "Qué formato de grabación intenta primero el navegador. Este navegador grabará {mime}.",
     "helper.input_mime_candidates": "Reemplaza el orden de formatos de grabación. Déjalo vacío para usar el formato de grabación de arriba.",
     "helper.transcode": "Déjalo vacío para usar el valor del perfil de altavoz.",
@@ -651,9 +663,9 @@ function yieldToUi() {
   return new Promise((resolve) => {
     if (typeof requestAnimationFrame === "function") {
       requestAnimationFrame(() => resolve());
-      return;
     }
-    window.setTimeout(resolve, 0);
+    // Busy or hidden pages can take long to draw, and the message shouldn't wait for that.
+    window.setTimeout(resolve, UI_YIELD_MAX_MS);
   });
 }
 
@@ -2586,6 +2598,7 @@ class VoiceAnnouncementCard extends HTMLElement {
 
   async _doStartRecording() {
     try {
+      const requestedAt = performance.now();
       const stream = await this._getAudioStream();
       if (!this.isConnected) {
         stream.getTracks().forEach((track) => track.stop());
@@ -2595,11 +2608,21 @@ class VoiceAnnouncementCard extends HTMLElement {
 
       this._stream = stream;
       this._chunks = [];
-      this._startedAt = performance.now();
+      const openedAt = performance.now();
       await this._startBestRecorder(stream);
+      this._startLevelMeter(stream);
+      await this._waitForSound();
+      if (!this.isConnected) {
+        this._setState("idle");
+        return;
+      }
+      this._startedAt = performance.now();
+      this._timings = {
+        microphone_ms: Math.round(openedAt - requestedAt),
+        first_audio_ms: Math.round(this._startedAt - openedAt),
+      };
       this._setState("recording", this._isHoldMode() ? "card.release" : "card.tap_send");
       this._startTimers();
-      this._startLevelMeter(stream);
       if (this._stopAfterStart) {
         this._stopAfterStart = false;
         await this._stopRecording();
@@ -2609,6 +2632,34 @@ class VoiceAnnouncementCard extends HTMLElement {
       this._stopTracks();
       this._setError(err, "error.start");
     }
+  }
+
+  // Until the microphone delivers sound, anything said would be missing from the message.
+  async _waitForSound() {
+    const startedAt = performance.now();
+    let dataAt;
+    while (
+      this.isConnected &&
+      !this._stopAfterStart &&
+      performance.now() - startedAt < MICROPHONE_READY_TIMEOUT_MS
+    ) {
+      if (this._chunks.length || this._fallbackLength) {
+        dataAt ??= performance.now();
+      }
+      const isMeasured = this._analyserNode && this._audioContext?.state === "running";
+      const patienceMs = isMeasured ? MICROPHONE_SILENCE_MS : MICROPHONE_UNMEASURED_MS;
+      if ((isMeasured && this._hasSound()) || performance.now() - dataAt >= patienceMs) {
+        return;
+      }
+      await sleep(MICROPHONE_POLL_MS);
+    }
+  }
+
+  _hasSound() {
+    // A microphone that isn't delivering yet reads as exact zeros; a quiet room doesn't.
+    const samples = new Float32Array(this._analyserNode.fftSize);
+    this._analyserNode.getFloatTimeDomainData(samples);
+    return samples.some((sample) => sample !== 0);
   }
 
   _cancelRecording() {
@@ -2644,6 +2695,8 @@ class VoiceAnnouncementCard extends HTMLElement {
     const recorder = this._recorder;
     const stopPromise = this._stopPromise;
     const targets = this._activeTargets();
+    const stoppedAt = performance.now();
+    const duration = (stoppedAt - this._startedAt) / 1000;
     this._clearTimers();
     this._setState("uploading", "card.finishing");
     await yieldToUi();
@@ -2669,7 +2722,6 @@ class VoiceAnnouncementCard extends HTMLElement {
         this._stopTracks();
       }
 
-      const duration = (performance.now() - this._startedAt) / 1000;
       if (duration < Number(this._config.min_duration)) {
         this._setError(this._t("error.too_short"));
         return;
@@ -2682,20 +2734,30 @@ class VoiceAnnouncementCard extends HTMLElement {
         if (blob.size === 0) {
           throw this._localizedError("error.empty");
         }
+        this._timings.stop_ms = Math.round(performance.now() - stoppedAt);
+        // The integration can start connecting to the speakers during the upload.
+        const wasPlaying = this._playingSpeakers(targets);
+        const uploadedAt = performance.now();
         const result = await this._uploadRecording(blob, duration, targets);
+        console.debug("Voice Announcement: recording sent", {
+          ...this._timings,
+          upload_ms: Math.round(performance.now() - uploadedAt),
+          server: result.timings,
+        });
         if (this._config.auto_play !== false) {
           this._setState("playing", "card.starting_playback");
-          const playPromise = this._playMedia(
-            { recording_id: result.recording_id },
-            result.media_source_id,
-            result.media_content_type,
-            targets
-          );
-          await this._awaitLikelyPlaybackStart(playPromise);
-          const playbackStartedAt = performance.now();
-          this._setState("playing", "card.playing");
-          await playPromise;
-          await this._holdPlaybackStatus(duration, playbackStartedAt);
+          await this._followPlayback({
+            request: this._playMedia(
+              { recording_id: result.recording_id },
+              result.media_source_id,
+              result.media_content_type,
+              targets
+            ),
+            targets,
+            wasPlaying,
+            duration,
+            statusKey: "card.playing",
+          });
           this._setState("idle");
         } else {
           this._flashStatus("card.sent");
@@ -2949,18 +3011,75 @@ class VoiceAnnouncementCard extends HTMLElement {
     return new Blob([wavBuffer], { type: "audio/wav" });
   }
 
-  async _holdPlaybackStatus(duration, playbackStartedAt) {
-    const targetMs = Math.max(PLAYBACK_STATUS_MIN_MS, duration * 1000 + PLAYBACK_STATUS_PADDING_MS);
-    const remainingMs = targetMs - (performance.now() - playbackStartedAt);
-    if (remainingMs > 0) {
-      await sleep(remainingMs);
-    }
+  _playingSpeakers(targets) {
+    return new Set(targets.filter((entityId) => this._hass?.states?.[entityId]?.state === "playing"));
   }
 
-  async _awaitLikelyPlaybackStart(playPromise) {
+  // Shows the playback as the speakers report it. The request alone isn't enough: some speakers
+  // answer it before they start and others, like HomePods, only once they have finished.
+  async _followPlayback({ request, targets, wasPlaying, duration, statusKey }) {
+    let answeredAt;
+    let error;
+    request.then(
+      () => {
+        answeredAt = performance.now();
+      },
+      (err) => {
+        error = err;
+      }
+    );
+    // A speaker that was already playing something else can't tell when the message starts.
+    const tracked = targets.filter((entityId) => !wasPlaying.has(entityId));
+    const seen = new Set();
+    const requestedAt = performance.now();
     const delayMs = Math.max(0, Number(this._config.playback_start_delay) * 1000);
-    // Waits for both, so the "playing" status reflects the speaker's start-up delay.
-    await Promise.all([sleep(delayMs), playPromise]);
+    const durationMs = duration * 1000;
+    let reportedAt;
+    const check = () => {
+      if (error) {
+        throw error;
+      }
+      const playing = this._playingSpeakers(tracked);
+      playing.forEach((entityId) => seen.add(entityId));
+      if (seen.size) {
+        reportedAt ??= performance.now();
+      }
+      return playing.size > 0;
+    };
+
+    while (!check()) {
+      const elapsedMs = performance.now() - requestedAt;
+      if (elapsedMs >= delayMs && (answeredAt || !tracked.length)) {
+        break;
+      }
+      if (elapsedMs >= PLAYBACK_START_TIMEOUT_MS) {
+        break;
+      }
+      await sleep(PLAYBACK_POLL_MS);
+    }
+    if (!seen.size && answeredAt - requestedAt >= Math.max(durationMs, delayMs)) {
+      // It took as long as the message itself, so the speaker has already played it.
+      return;
+    }
+    console.debug("Voice Announcement: playing", {
+      reported: seen.size > 0,
+      start_ms: Math.round(performance.now() - requestedAt),
+    });
+
+    const playingAt = performance.now();
+    this._setState("playing", statusKey);
+    const expectedMs = Math.max(PLAYBACK_STATUS_MIN_MS, durationMs + PLAYBACK_STATUS_PADDING_MS);
+    for (;;) {
+      await sleep(PLAYBACK_POLL_MS);
+      const isPlaying = check();
+      const elapsedMs = performance.now() - (reportedAt ?? playingAt);
+      const hasEnded = seen.size
+        ? !isPlaying && (seen.size === tracked.length || elapsedMs >= expectedMs)
+        : elapsedMs >= expectedMs;
+      if (hasEnded || elapsedMs >= expectedMs + PLAYBACK_OVERRUN_MS) {
+        return;
+      }
+    }
   }
 
   async _uploadRecording(blob, duration, targets) {
@@ -2968,6 +3087,11 @@ class VoiceAnnouncementCard extends HTMLElement {
     const formData = new FormData();
     // Targets go first so the integration knows where the upload is going while it arrives.
     formData.append("entity_id", targets.join(","));
+    if (this._config.auto_play !== false && this._hass?.services?.voice_announcement?.play) {
+      formData.append("play", "true");
+      formData.append("announce", String(this._config.announce !== false));
+    }
+    formData.append("client_timings", JSON.stringify(this._timings || {}));
     formData.append("file", blob, `announcement.${this._extensionForMime(mimeType)}`);
     formData.append("mime_type", mimeType);
     formData.append("duration", String(duration));
@@ -3059,17 +3183,13 @@ class VoiceAnnouncementCard extends HTMLElement {
     window.clearTimeout(this._errorTimer);
     try {
       this._setState("playing", "card.starting_playback");
-      const playPromise = this._playMedia(
-        this._ttsServiceData(message),
-        this._ttsMediaId(message),
-        "music",
-        targets
-      );
-      await this._awaitLikelyPlaybackStart(playPromise);
-      const playbackStartedAt = performance.now();
-      this._setState("playing", "card.speaking");
-      await playPromise;
-      await this._holdPlaybackStatus(message.length / TTS_CHARS_PER_SECOND, playbackStartedAt);
+      await this._followPlayback({
+        wasPlaying: this._playingSpeakers(targets),
+        request: this._playMedia(this._ttsServiceData(message), this._ttsMediaId(message), "music", targets),
+        targets,
+        duration: message.length / TTS_CHARS_PER_SECOND,
+        statusKey: "card.speaking",
+      });
       this._setState("idle");
     } catch (err) {
       this._setError(err, "error.send");
@@ -3233,7 +3353,9 @@ class VoiceAnnouncementCard extends HTMLElement {
     this._button.classList.toggle("recording", this._state === "recording");
     this._button.classList.toggle("uploading", this._state === "uploading" || this._state === "starting");
     this._button.classList.toggle("playing", this._state === "playing");
-    this._button.disabled = busy || !this._hass || (isIdle && !this._activeTargets().length);
+    // Letting go of a disabled button can go unnoticed, so it stays enabled while it's held.
+    const isHeld = this._state === "starting" && this._isHoldMode();
+    this._button.disabled = (busy && !isHeld) || !this._hass || (isIdle && !this._activeTargets().length);
     this._button.setAttribute("aria-pressed", String(this._state === "recording"));
     this._button.setAttribute("aria-label", `${this._t("card.aria")}: ${status}`);
     this._button.title = status;

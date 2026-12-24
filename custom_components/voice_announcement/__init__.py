@@ -14,6 +14,7 @@ from .activity import VoiceAnnouncementActivity
 from .const import (
     AUTO_CLEANUP_KEEP_DAYS,
     DATA_ACTIVITY,
+    DATA_EARLY_PLAYBACKS,
     DATA_HTTP_REGISTERED,
     DATA_INITIALIZED,
     DATA_STORE,
@@ -48,8 +49,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _LOGGER.info("Unloading Voice Announcement integration")
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
-    if (activity := hass.data.get(DOMAIN, {}).pop(DATA_ACTIVITY, None)) is not None:
+    domain_data = hass.data.get(DOMAIN, {})
+    for playback in domain_data.pop(DATA_EARLY_PLAYBACKS, {}).values():
+        await playback.async_cancel()
+    if (activity := domain_data.pop(DATA_ACTIVITY, None)) is not None:
         activity.async_stop()
+    if (store := domain_data.get(DATA_STORE)) is not None:
+        await store.async_flush()
     await async_unload_services(hass)
     await async_unregister_frontend(hass)
     hass.data.get(DOMAIN, {}).pop(DATA_INITIALIZED, None)
@@ -96,6 +102,7 @@ async def _async_setup_once(hass: HomeAssistant) -> None:
     activity = VoiceAnnouncementActivity(hass, store)
     await activity.async_start()
     domain_data[DATA_ACTIVITY] = activity
+    domain_data[DATA_EARLY_PLAYBACKS] = {}
     domain_data[DATA_UPLOAD_SEMAPHORE] = asyncio.Semaphore(MAX_CONCURRENT_UPLOADS)
     domain_data[DATA_UPLOAD_RATE_LIMIT] = {}
 

@@ -41,6 +41,18 @@ class VoiceAnnouncementMediaSource(MediaSource):
         """Resolve a recording to a playable URL."""
         store = self._get_store()
         recording_id = item.identifier
+        if store is not None and (pending := store.pending.get(recording_id)) is not None:
+            # Speakers can connect in the meantime; the URL waits until the file is complete.
+            _LOGGER.debug(
+                "Resolved Voice Announcement media item before its conversion ended "
+                "(recording_id=%s)",
+                recording_id,
+            )
+            return PlayMedia(
+                f"{MEDIA_URL_BASE}/{recording_id}.{pending.extension}",
+                pending.mime_type,
+                path=pending.path,
+            )
         metadata = None if store is None or not recording_id else store.get(recording_id)
         media_file = (
             None if store is None or not recording_id else store.get_media_file(recording_id)

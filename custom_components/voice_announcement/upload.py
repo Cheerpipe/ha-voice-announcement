@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -17,7 +18,7 @@ from uuid import uuid4
 from aiohttp import web
 from homeassistant.auth.permissions.const import CAT_ENTITIES, POLICY_CONTROL
 from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
-from homeassistant.core import HomeAssistant, valid_entity_id
+from homeassistant.core import Context, HomeAssistant, valid_entity_id
 from homeassistant.exceptions import Unauthorized
 
 from .activity import VoiceAnnouncementActivity
@@ -47,7 +48,8 @@ from .const import (
 )
 from .exceptions import AudioConversionError, AudioProbeError, FFmpegUnavailableError
 from .ffmpeg import async_convert_audio, async_probe_audio
-from .storage import VoiceAnnouncementStore
+from .playback import EarlyPlayback
+from .storage import PendingRecording, VoiceAnnouncementStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,6 +63,9 @@ _SUPPORTED_SOURCE_CODECS: dict[str, set[str]] = {
     "audio/wav": {"pcm"},
 }
 _MAX_METADATA_BYTES = 8192
+# What the card measures: getting the microphone, waiting for its sound and ending the recording.
+_CLIENT_TIMINGS = ("microphone_ms", "first_audio_ms", "stop_ms")
+_MAX_CLIENT_TIMING_MS = 600_000
 _SIGNATURE_BYTES = 32
 
 
@@ -195,6 +200,7 @@ class VoiceAnnouncementUploadView(HomeAssistantView):
                 read_ms=round((perf_counter() - started) * 1000),
                 mode="classic",
                 activity=activity,
+                context=self.context(request),
             )
 
 
@@ -210,11 +216,15 @@ async def async_finalize_recording_upload(
     read_ms: int = 0,
     mode: str = "classic",
     activity: VoiceAnnouncementActivity | None = None,
+    context: Context | None = None,
 ) -> web.Response:
     """Validate, normalize and persist an uploaded recording."""
     started = perf_counter()
     original_path: Path | None = None
     media_path: Path | None = None
+    converted_path = store.build_temp_file_path(recording_id, "converted")
+    conversion: asyncio.Task[float | None] | None = None
+    early_playback: EarlyPlayback | None = None
     recording_saved = False
     entity_id = ""
     declared_mime_type = ""
@@ -248,15 +258,35 @@ async def async_finalize_recording_upload(
                 transcoding=policy["transcoding"],
             ),
         )
-        detected_mime_type = await _detect_mime_type(
-            store,
-            temp_path,
-            declared_mime_type,
-        )
+        signature_mime_type = await _signature_mime_type(store, temp_path)
+        detected_mime_type = signature_mime_type or declared_mime_type
         if detected_mime_type not in SUPPORTED_MIME_TYPES:
             raise web.HTTPUnsupportedMediaType(
                 text=f"Unsupported audio format: {detected_mime_type}"
             )
+
+        if signature_mime_type is not None and _always_converts(policy, signature_mime_type):
+            # The conversion doesn't wait for the validation. The result only leaves the temporary
+            # directory if the upload turns out to be valid.
+            target = policy["transcode_target"]
+            conversion = asyncio.create_task(async_convert_audio(temp_path, converted_path, target))
+            if activity is not None and context is not None and _parse_flag(metadata.get("play")):
+                extension = _safe_extension(target["extension"])
+                store.pending[recording_id] = PendingRecording(
+                    path=store.build_media_file_path(recording_id, extension),
+                    mime_type=target["mime_type"],
+                    extension=extension,
+                )
+                early_playback = EarlyPlayback(
+                    hass=store.hass,
+                    activity=activity,
+                    recording_id=recording_id,
+                    targets=entity_ids,
+                    announce=_parse_flag(metadata.get("announce")),
+                    context=context,
+                    user=user,
+                )
+                early_playback.async_start()
 
         try:
             probe = await async_probe_audio(temp_path)
@@ -314,7 +344,7 @@ async def async_finalize_recording_upload(
         )
 
         should_passthrough = False
-        if policy["transcoding"] == "auto":
+        if conversion is None and policy["transcoding"] == "auto":
             should_passthrough = passthrough_allowed(
                 validated_mime_type,
                 source_codec,
@@ -416,18 +446,12 @@ async def async_finalize_recording_upload(
             )
             media_extension = _safe_extension(target["extension"])
             media_path = store.build_media_file_path(recording_id, media_extension)
-            conversion_input = temp_path
-            if KEEP_ORIGINAL_UPLOADS:
-                original_path = store.build_original_file_path(
-                    recording_id,
-                    source_extension,
+            if conversion is None:
+                conversion = asyncio.create_task(
+                    async_convert_audio(temp_path, converted_path, target)
                 )
-                await store.async_move_file(temp_path, original_path)
-                temp_path = None
-                conversion_input = original_path
-
             try:
-                await async_convert_audio(conversion_input, media_path, target)
+                converted_duration = await conversion
             except FFmpegUnavailableError as err:
                 raise web.HTTPServiceUnavailable(
                     text=f"Audio transcoding is unavailable: {err}"
@@ -435,9 +459,14 @@ async def async_finalize_recording_upload(
             except AudioConversionError as err:
                 _LOGGER.warning("Voice Announcement ffmpeg conversion failed: %s", err)
                 raise web.HTTPBadRequest(text="Audio processing failed") from err
+            # Speakers may be waiting for this file, so it appears at once and complete.
+            await store.async_move_file(converted_path, media_path)
+            # The browser's clock includes time without audio, so the result is more accurate.
+            duration = converted_duration or duration
 
-            if not KEEP_ORIGINAL_UPLOADS and temp_path is not None:
-                await store.async_delete_file(temp_path)
+            if KEEP_ORIGINAL_UPLOADS:
+                original_path = store.build_original_file_path(recording_id, source_extension)
+                await store.async_move_file(temp_path, original_path)
                 temp_path = None
 
             media_mime_type = target["mime_type"]
@@ -471,9 +500,10 @@ async def async_finalize_recording_upload(
             "was_transcoded": was_transcoded,
             "upload_mode": mode,
         }
-        await store.async_add_recording(recording_id, recording)
-        save_done = perf_counter()
+        store.async_add_recording(recording_id, recording)
         recording_saved = True
+        _release_pending(store, recording_id)
+        save_done = perf_counter()
 
         probe_ms = round((probe_done - started) * 1000)
         process_ms = round((process_done - probe_done) * 1000)
@@ -485,8 +515,13 @@ async def async_finalize_recording_upload(
             "save_ms": save_ms,
             "total_ms": max(0, read_ms) + probe_ms + process_ms + save_ms,
         }
+        client_timings = _parse_client_timings(metadata.get("client_timings"))
         if activity is not None:
-            activity.async_upload_succeeded(recording_id, recording, timings, user)
+            activity.async_upload_succeeded(
+                recording_id, recording, {**timings, **client_timings}, user
+            )
+        if early_playback is not None:
+            early_playback.async_confirm(duration)
 
         _LOGGER.info(
             "Processed Voice Announcement upload successfully (%s)",
@@ -510,6 +545,10 @@ async def async_finalize_recording_upload(
                 probe_ms=timings["probe_ms"],
                 process_ms=timings["process_ms"],
                 save_ms=timings["save_ms"],
+                duration=duration,
+                reported_duration=_parse_float(metadata.get("duration"), 0.0),
+                early_playback=early_playback is not None,
+                **client_timings,
             ),
         )
 
@@ -560,8 +599,18 @@ async def async_finalize_recording_upload(
         )
         raise
     finally:
+        _release_pending(store, recording_id)
         if not recording_saved:
-            await _cleanup_paths(store, temp_path, original_path, media_path)
+            if early_playback is not None:
+                await early_playback.async_cancel()
+            if conversion is not None:
+                conversion.cancel()
+                await asyncio.gather(conversion, return_exceptions=True)
+            await _cleanup_paths(store, temp_path, converted_path, original_path, media_path)
+        elif temp_path is not None:
+            store.hass.async_create_task(
+                store.async_delete_file(temp_path), "voice_announcement_delete_upload"
+            )
 
 
 class VoiceAnnouncementMediaView(HomeAssistantView):
@@ -580,6 +629,8 @@ class VoiceAnnouncementMediaView(HomeAssistantView):
     ) -> web.StreamResponse:
         """Serve a converted recording."""
         store: VoiceAnnouncementStore = self.hass.data[DOMAIN][DATA_STORE]
+        if (pending := store.pending.get(recording_id)) is not None:
+            await pending.async_wait()
         metadata = store.get(recording_id) or {}
         media_file = store.get_media_file(recording_id)
 
@@ -678,11 +729,21 @@ async def _read_limited_part(part: Any, max_bytes: int) -> bytes | None:
     return bytes(data)
 
 
-async def _detect_mime_type(
-    store: VoiceAnnouncementStore,
-    audio_path: Path,
-    declared_mime_type: str,
-) -> str:
+def _always_converts(policy: dict[str, Any], mime_type: str) -> bool:
+    """Return whether an upload will be converted no matter what its validation finds."""
+    if policy["transcoding"] == "auto":
+        rules = policy["output_passthrough_rules"]
+        return all(rule["mime_type"] != mime_type for rule in rules)
+    return policy["transcoding"] == "always"
+
+
+def _release_pending(store: VoiceAnnouncementStore, recording_id: str) -> None:
+    """Stop holding the speakers that asked for a recording before it was ready."""
+    if (pending := store.pending.pop(recording_id, None)) is not None:
+        pending.async_done()
+
+
+async def _signature_mime_type(store: VoiceAnnouncementStore, audio_path: Path) -> str | None:
     """Detect common browser audio containers by signature."""
     audio = await store.async_read_bytes(audio_path, _SIGNATURE_BYTES)
     if audio.startswith(b"RIFF") and audio[8:12] == b"WAVE":
@@ -697,7 +758,7 @@ async def _detect_mime_type(
         len(audio) > 2 and audio[0] == 0xFF and (audio[1] & 0xE0) == 0xE0
     ):
         return "audio/mpeg"
-    return declared_mime_type
+    return None
 
 
 def _resolve_validated_mime_type(
@@ -928,6 +989,27 @@ def _parse_audio_policy_value(value: Any) -> dict[str, Any]:
     except json.JSONDecodeError:
         return {}
     return parsed if isinstance(parsed, dict) else {}
+
+
+def _parse_flag(value: Any) -> bool:
+    return isinstance(value, str) and value.strip().lower() == "true"
+
+
+def _parse_client_timings(value: Any) -> dict[str, int]:
+    """Return the durations that the card measured, ignoring anything unexpected."""
+    if not isinstance(value, str):
+        return {}
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    return {
+        key: parsed[key]
+        for key in _CLIENT_TIMINGS
+        if type(parsed.get(key)) is int and 0 <= parsed[key] <= _MAX_CLIENT_TIMING_MS
+    }
 
 
 def _parse_float(value: Any, default: float) -> float:

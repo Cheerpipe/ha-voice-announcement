@@ -16,6 +16,7 @@ DATA_STATIC_REGISTERED = "static_registered"
 DATA_UPLOAD_SEMAPHORE = "upload_semaphore"
 DATA_UPLOAD_RATE_LIMIT = "upload_rate_limit"
 DATA_ACTIVITY = "activity"
+DATA_EARLY_PLAYBACKS = "early_playbacks"
 DATA_VERSION = "version"
 
 STORAGE_VERSION = 1
@@ -52,6 +53,10 @@ TTS_CHARS_PER_SECOND = 14
 PLAYBACK_GRACE_SECONDS = 3
 # Upper bound for speakers that keep reporting playback after the expected end.
 PLAYBACK_MAX_OVERRUN_SECONDS = 60
+# How long the play service can still join a playback that its upload already started.
+EARLY_PLAYBACK_JOIN_SECONDS = 30
+# A speaker that fails up to this long after the audio is ready can't have played any of it.
+EARLY_PLAYBACK_RETRY_MARGIN_SECONDS = 0.5
 FFMPEG_CHECK_INTERVAL_SECONDS = 3600
 
 SIGNAL_ACTIVITY_UPDATED = f"{DOMAIN}_activity_updated"

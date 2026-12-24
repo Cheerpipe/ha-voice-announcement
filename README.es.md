@@ -223,7 +223,7 @@ show_text: true   # opcional
 | `min_duration` | `0.5` | Las grabaciones más cortas se descartan, así no se envían toques accidentales. |
 | `auto_play` | `true` | Reproduce la grabación apenas termina de subirse. |
 | `announce` | `true` | Usa el modo anuncio en los altavoces compatibles. |
-| `playback_start_delay` | `2` | Segundos que espera la tarjeta antes de indicar que está reproduciendo. Ajústalo a lo que tardan tus altavoces en empezar. |
+| `playback_start_delay` | `2` | Segundos que espera la tarjeta antes de indicar que está reproduciendo, para altavoces que no informan cuándo empiezan. |
 
 ### Opciones de formato de audio
 
@@ -369,7 +369,7 @@ actions:
 
 **Los mensajes escritos muestran "No se pudo reproducir en los altavoces" con "Invalid options" en el detalle.** Tu motor no acepta el `tts_voice` o `tts_language` que configuraste. Bórralos para usar los valores del motor.
 
-**La reproducción empieza tarde.** Usa `transcoding: auto` con el perfil que corresponde a tus altavoces y ajusta `playback_start_delay`. La línea del registro *Processed Voice Announcement upload* muestra cuánto tardó cada paso.
+**La reproducción empieza tarde.** Con `transcoding: always`, el valor predeterminado, la integración se conecta a los altavoces mientras convierte el mensaje, así que casi toda la espera es del propio altavoz: los HomePod tardan unos 2,5 segundos. Pon el nivel de registro de `custom_components.voice_announcement` en `debug` para ver cuánto tardó cada paso, desde abrir el micrófono hasta que el altavoz empieza y termina.
 
 **Errores que mencionan ffmpeg o ffprobe.** Instálalos donde corre Home Assistant. Home Assistant OS y los contenedores oficiales ya los incluyen.
 

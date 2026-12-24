@@ -5,11 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import logging
+from time import monotonic
 from typing import Any
 from uuid import uuid4
 
 from homeassistant.const import STATE_PLAYING
-from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_call_later,
@@ -71,6 +79,9 @@ class ActivityJob:
     playing_targets: set[str] = field(default_factory=set)
     failed_targets: dict[str, str] = field(default_factory=dict)
     seen_playing: set[str] = field(default_factory=set)
+    # Speakers that were playing something else when the announcement was requested.
+    was_playing: set[str] = field(default_factory=set)
+    requested: float = field(default_factory=monotonic)
     unsubscribers: dict[str, CALLBACK_TYPE] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
@@ -290,8 +301,13 @@ class VoiceAnnouncementActivity:
         user: Any,
         recording_id: str | None = None,
         message: str | None = None,
+        was_playing: set[str] | None = None,
+        requested: float | None = None,
     ) -> ActivityJob:
-        """Mark an announcement as playing on its speakers."""
+        """Mark an announcement as playing on its speakers.
+
+        The speakers may have been asked to play earlier, at the monotonic time requested.
+        """
         job_id = uuid4().hex
         job = ActivityJob(
             id=job_id,
@@ -305,6 +321,8 @@ class VoiceAnnouncementActivity:
             message=message,
             duration=duration,
             expected_end=dt_util.utcnow() + timedelta(seconds=duration),
+            was_playing=set(was_playing or ()),
+            requested=monotonic() if requested is None else requested,
         )
         self.jobs[job_id] = job
         for target in targets:
@@ -324,12 +342,18 @@ class VoiceAnnouncementActivity:
             "started",
             self._event_data(job),
         )
+        for target in targets:
+            # It can already be playing if it was asked before the audio was ready.
+            if _plays_announcement(job, target, self.hass.states.get(target)):
+                self._speaker_started(job, target)
         self._updated()
         return job
 
     @callback
-    def async_playback_dispatched(self, job: ActivityJob, failures: dict[str, str]) -> None:
-        """Handle the result of asking each speaker to play."""
+    def async_playback_dispatched(
+        self, job: ActivityJob, failures: dict[str, str], *, elapsed: float
+    ) -> None:
+        """Handle the result of asking each speaker to play, which took elapsed seconds."""
         if self.jobs.get(job.id) is not job:
             return
         for target, error in failures.items():
@@ -350,9 +374,13 @@ class VoiceAnnouncementActivity:
             )
             self._finish_target(job, target, "failed", update=False)
         if self.jobs.get(job.id) is job:
-            # Speakers start once play_media returns; time the expected end from here.
-            delay = (job.duration or 0) + PLAYBACK_GRACE_SECONDS
-            job.expected_end = dt_util.utcnow() + timedelta(seconds=job.duration or 0)
+            # Most speakers start once play_media returns, so the end is timed from here. Others
+            # only answer after playing it all: then there is nothing left to wait for.
+            duration = job.duration or 0
+            remaining = 0 if elapsed >= duration else duration
+            delay = remaining + PLAYBACK_GRACE_SECONDS
+            if not job.seen_playing:
+                job.expected_end = dt_util.utcnow() + timedelta(seconds=remaining)
             job.unsubscribers["timer"] = async_call_later(
                 self.hass, delay, callback(lambda _now: self._handle_expected_end(job.id))
             )
@@ -370,14 +398,30 @@ class VoiceAnnouncementActivity:
         if job is None or target not in job.playing_targets:
             return
         new_state = event.data["new_state"]
-        if (
-            new_state is not None
-            and new_state.state == STATE_PLAYING
-            and _content_matches(job, new_state.attributes.get("media_content_id"))
-        ):
-            job.seen_playing.add(target)
+        if _plays_announcement(job, target, new_state):
+            if target not in job.seen_playing:
+                self._speaker_started(job, target)
+                self._updated()
         elif target in job.seen_playing:
+            _LOGGER.debug(
+                "Voice Announcement speaker stopped (target=%s, after_ms=%s)",
+                target,
+                round((monotonic() - job.requested) * 1000),
+            )
             self._finish_target(job, target, "speaker_stopped")
+        elif new_state is None or new_state.state != STATE_PLAYING:
+            job.was_playing.discard(target)
+
+    @callback
+    def _speaker_started(self, job: ActivityJob, target: str) -> None:
+        """Time the end of the announcement from when a speaker says it's playing."""
+        job.seen_playing.add(target)
+        job.expected_end = dt_util.utcnow() + timedelta(seconds=job.duration or 0)
+        _LOGGER.debug(
+            "Voice Announcement speaker started (target=%s, after_ms=%s)",
+            target,
+            round((monotonic() - job.requested) * 1000),
+        )
 
     @callback
     def _handle_expected_end(self, job_id: str) -> None:
@@ -386,12 +430,8 @@ class VoiceAnnouncementActivity:
             return
         job.unsubscribers.pop("timer", None)
         for target in list(job.playing_targets):
-            state = self.hass.states.get(target)
-            still_playing = (
-                target in job.seen_playing
-                and state is not None
-                and state.state == STATE_PLAYING
-                and _content_matches(job, state.attributes.get("media_content_id"))
+            still_playing = target in job.seen_playing and _plays_announcement(
+                job, target, self.hass.states.get(target)
             )
             # Speakers that report the announcement keep it until they stop or hit the cap.
             if not still_playing:
@@ -507,6 +547,18 @@ class VoiceAnnouncementActivity:
     @callback
     def _updated(self) -> None:
         async_dispatcher_send(self.hass, SIGNAL_ACTIVITY_UPDATED)
+
+
+def _plays_announcement(job: ActivityJob, target: str, state: State | None) -> bool:
+    """Return whether a speaker's state means that it's playing the announcement."""
+    if state is None or state.state != STATE_PLAYING:
+        return False
+    content_id = state.attributes.get("media_content_id")
+    if content_id is None:
+        # HomePods, for example, don't say what they play. It's this unless they were already
+        # playing before.
+        return target not in job.was_playing
+    return _content_matches(job, content_id)
 
 
 def _content_matches(job: ActivityJob, content_id: Any) -> bool:

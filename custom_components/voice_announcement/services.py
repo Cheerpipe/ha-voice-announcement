@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
-from typing import Any
+from time import monotonic
 from urllib.parse import quote
 
-from homeassistant.components.media_player import (
-    DOMAIN as MEDIA_PLAYER_DOMAIN,
-    MediaPlayerEntityFeature,
-)
-from homeassistant.const import ATTR_ENTITY_ID, ATTR_SUPPORTED_FEATURES
+from homeassistant.components.media_player import DOMAIN as MEDIA_PLAYER_DOMAIN
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import homeassistant.helpers.config_validation as cv
@@ -20,7 +15,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.target import TargetSelection, async_extract_referenced_entity_ids
 import voluptuous as vol
 
-from .activity import VoiceAnnouncementActivity
+from .activity import ActivityJob, VoiceAnnouncementActivity
 from .const import (
     AUTO_CLEANUP_KEEP_DAYS,
     DATA_ACTIVITY,
@@ -32,6 +27,13 @@ from .const import (
     TTS_CHARS_PER_SECOND,
     TYPE_TTS,
     TYPE_VOICE,
+)
+from .playback import (
+    ATTR_MEDIA_ANNOUNCE,
+    async_log_failures,
+    async_play_on_all,
+    async_playing_speakers,
+    async_take_early_playback,
 )
 from .storage import VoiceAnnouncementStore
 
@@ -46,13 +48,6 @@ ATTR_LANGUAGE = "language"
 ATTR_VOICE = "voice"
 ATTR_CACHE = "cache"
 LAST_RECORDING = "last"
-
-# media_player.play_media and its fields. Home Assistant 2027.1 deprecates its own constants
-# for these, and the enums that replace them only exist since 2026.11.
-SERVICE_PLAY_MEDIA = "play_media"
-ATTR_MEDIA_ANNOUNCE = "announce"
-ATTR_MEDIA_CONTENT_ID = "media_content_id"
-ATTR_MEDIA_CONTENT_TYPE = "media_content_type"
 
 PLAY_SCHEMA = vol.All(
     vol.Schema(
@@ -150,6 +145,7 @@ async def _async_play(
 ) -> ServiceResponse:
     """Play a stored recording or a text-to-speech message on media players."""
     targets = _resolve_targets(hass, call)
+    announce: bool = call.data[ATTR_MEDIA_ANNOUNCE]
     user = await hass.auth.async_get_user(call.context.user_id) if call.context.user_id else None
 
     if ATTR_MESSAGE in call.data:
@@ -186,7 +182,12 @@ async def _async_play(
         media_content_id = f"{MEDIA_SOURCE_URI_PREFIX}/{recording_id}"
         duration = float(recording.get("duration") or 0)
 
+        if early := async_take_early_playback(hass, recording_id, targets, announce=announce):
+            job, failures = await early.async_result()
+            return _play_response(job, failures, media_content_id)
+
     await activity.async_register_speakers(targets)
+    requested = monotonic()
     job = activity.async_playback_started(
         announcement_type=announcement_type,
         targets=targets,
@@ -194,39 +195,22 @@ async def _async_play(
         user=user,
         recording_id=recording_id,
         message=message,
+        was_playing=async_playing_speakers(hass, targets),
+        requested=requested,
     )
 
-    async def _play_on(target: str) -> None:
-        state = hass.states.get(target)
-        features = int(state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)) if state else 0
-        data: dict[str, Any] = {
-            ATTR_ENTITY_ID: target,
-            ATTR_MEDIA_CONTENT_ID: media_content_id,
-            ATTR_MEDIA_CONTENT_TYPE: "music",
-        }
-        # Announce mode is only requested where the speaker supports it.
-        if call.data[ATTR_MEDIA_ANNOUNCE] and features & MediaPlayerEntityFeature.MEDIA_ANNOUNCE:
-            data[ATTR_MEDIA_ANNOUNCE] = True
-        await hass.services.async_call(
-            MEDIA_PLAYER_DOMAIN, SERVICE_PLAY_MEDIA, data, blocking=True, context=call.context
-        )
-
-    results = await asyncio.gather(
-        *(_play_on(target) for target in targets), return_exceptions=True
+    failures = await async_play_on_all(
+        hass, targets, media_content_id, announce=announce, context=call.context
     )
-    failures = {
-        target: str(result) or type(result).__name__
-        for target, result in zip(targets, results, strict=True)
-        if isinstance(result, BaseException)
-    }
-    activity.async_playback_dispatched(job, failures)
-    for target, error in failures.items():
-        _LOGGER.warning(
-            "Voice Announcement could not play on a speaker (target=%s, type=%s, error=%s)",
-            target,
-            announcement_type,
-            error,
-        )
+    activity.async_playback_dispatched(job, failures, elapsed=monotonic() - requested)
+    async_log_failures(announcement_type, failures)
+    return _play_response(job, failures, media_content_id)
+
+
+def _play_response(
+    job: ActivityJob, failures: dict[str, str], media_content_id: str
+) -> ServiceResponse:
+    """Return what was played, or raise if a speaker couldn't play it."""
     if failures:
         raise HomeAssistantError(
             translation_domain=DOMAIN,
@@ -238,11 +222,11 @@ async def _async_play(
         )
     return {
         "announcement_id": job.id,
-        "type": announcement_type,
-        "targets": targets,
-        "recording_id": recording_id,
+        "type": job.type,
+        "targets": job.targets,
+        "recording_id": job.recording_id,
         "media_content_id": media_content_id,
-        "duration": duration,
+        "duration": job.duration,
     }
 
 

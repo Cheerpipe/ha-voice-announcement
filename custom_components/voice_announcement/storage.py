@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 import logging
 from pathlib import Path
@@ -26,6 +27,28 @@ _LOGGER = logging.getLogger(__name__)
 type StoreListener = Callable[[str, dict[str, Any]], None]
 
 
+@dataclass
+class PendingRecording:
+    """A recording that speakers already know about while its audio is being converted.
+
+    The file only appears at its path once it is complete.
+    """
+
+    path: Path
+    mime_type: str
+    extension: str
+    _ready: asyncio.Event = field(default_factory=asyncio.Event)
+
+    @callback
+    def async_done(self) -> None:
+        """Let the speakers that are waiting for the file look for it."""
+        self._ready.set()
+
+    async def async_wait(self) -> None:
+        """Wait until the recording is ready or has failed."""
+        await self._ready.wait()
+
+
 class VoiceAnnouncementStore:
     """Manage recording files and metadata."""
 
@@ -41,6 +64,9 @@ class VoiceAnnouncementStore:
         self._speakers: list[str] = []
         self._listeners: list[StoreListener] = []
         self._mutation_lock = asyncio.Lock()
+        self._save_tasks: set[asyncio.Task[None]] = set()
+        # Recordings being converted, by id.
+        self.pending: dict[str, PendingRecording] = {}
 
     @property
     def recordings(self) -> dict[str, dict[str, Any]]:
@@ -140,18 +166,34 @@ class VoiceAnnouncementStore:
         """Delete a file if present."""
         await self.hass.async_add_executor_job(self._delete_file, path)
 
-    async def async_add_recording(self, recording_id: str, metadata: dict[str, Any]) -> None:
-        """Add or replace a recording entry."""
-        async with self._mutation_lock:
-            self._recordings[recording_id] = metadata
-            _LOGGER.debug(
-                "Stored Voice Announcement recording metadata (recording_id=%s, entity_id=%s)",
-                recording_id,
-                metadata.get("entity_id"),
-            )
-            self._notify("added", metadata)
-            await self._async_enforce_limits_locked()
-            await self.async_save()
+    @callback
+    def async_add_recording(self, recording_id: str, metadata: dict[str, Any]) -> None:
+        """Add or replace a recording entry. It is usable right away and saved afterwards."""
+        self._recordings[recording_id] = metadata
+        _LOGGER.debug(
+            "Stored Voice Announcement recording metadata (recording_id=%s, entity_id=%s)",
+            recording_id,
+            metadata.get("entity_id"),
+        )
+        self._notify("added", metadata)
+        task = self.hass.async_create_task(
+            self._async_persist_recording(), "voice_announcement_save_recording"
+        )
+        self._save_tasks.add(task)
+        task.add_done_callback(self._save_tasks.discard)
+
+    async def _async_persist_recording(self) -> None:
+        try:
+            async with self._mutation_lock:
+                await self._async_enforce_limits_locked()
+                await self.async_save()
+        except Exception:
+            _LOGGER.exception("Could not save the Voice Announcement recordings")
+
+    async def async_flush(self) -> None:
+        """Wait for the recordings that are still being saved."""
+        if self._save_tasks:
+            await asyncio.gather(*self._save_tasks)
 
     async def async_delete_recording(
         self,

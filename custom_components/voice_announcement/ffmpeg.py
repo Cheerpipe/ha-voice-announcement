@@ -101,8 +101,10 @@ async def async_probe_audio(input_path: Path) -> dict[str, Any] | None:
     return result
 
 
-async def async_convert_audio(input_path: Path, output_path: Path, target: dict[str, Any]) -> None:
-    """Normalize an audio file to the requested output target."""
+async def async_convert_audio(
+    input_path: Path, output_path: Path, target: dict[str, Any]
+) -> float | None:
+    """Normalize an audio file to the requested output target and return its duration."""
     ffmpeg = find_ffmpeg()
     if ffmpeg is None:
         raise FFmpegUnavailableError("ffmpeg executable was not found")
@@ -126,6 +128,9 @@ async def async_convert_audio(input_path: Path, output_path: Path, target: dict[
         "-loglevel",
         "error",
         "-nostdin",
+        "-nostats",
+        "-progress",
+        "pipe:1",
         "-y",
         "-i",
         str(input_path),
@@ -159,7 +164,7 @@ async def async_convert_audio(input_path: Path, output_path: Path, target: dict[
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    _stdout, stderr = await _communicate_with_timeout(
+    stdout, stderr = await _communicate_with_timeout(
         process,
         MAX_FFMPEG_SECONDS,
         AudioConversionError("ffmpeg timed out while converting audio"),
@@ -168,12 +173,29 @@ async def async_convert_audio(input_path: Path, output_path: Path, target: dict[
     if process.returncode != 0:
         error = stderr.decode("utf-8", errors="replace").strip()
         raise AudioConversionError(error or "ffmpeg failed to convert audio")
+    duration = _duration_from_progress(stdout)
     _LOGGER.debug(
-        "ffmpeg completed for Voice Announcement conversion in %sms (input=%s, output=%s)",
+        "ffmpeg completed for Voice Announcement conversion in %sms "
+        "(input=%s, output=%s, duration=%s)",
         round((perf_counter() - started) * 1000),
         input_path.name,
         output_path.name,
+        duration,
     )
+    return duration
+
+
+def _duration_from_progress(stdout: bytes) -> float | None:
+    """Return the length of the converted audio from ffmpeg's progress report."""
+    for line in reversed(stdout.decode("utf-8", errors="replace").splitlines()):
+        key, _, value = line.partition("=")
+        if key == "out_time_us":
+            try:
+                duration = int(value) / 1_000_000
+            except ValueError:
+                return None
+            return duration if duration > 0 else None
+    return None
 
 
 async def _communicate_with_timeout(
@@ -189,3 +211,7 @@ async def _communicate_with_timeout(
         process.kill()
         await process.communicate()
         raise timeout_error from err
+    except asyncio.CancelledError:
+        process.kill()
+        await process.wait()
+        raise

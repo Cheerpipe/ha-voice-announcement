@@ -223,7 +223,7 @@ show_text: true   # optional
 | `min_duration` | `0.5` | Shorter recordings are discarded, so accidental taps aren't sent. |
 | `auto_play` | `true` | Plays the recording as soon as it's uploaded. |
 | `announce` | `true` | Uses announcement mode on speakers that support it. |
-| `playback_start_delay` | `2` | Seconds the card waits before saying it's playing. Match it to how long your speakers take to start. |
+| `playback_start_delay` | `2` | Seconds the card waits before saying it's playing, for speakers that don't report when they start. |
 
 ### Audio format options
 
@@ -430,7 +430,7 @@ actions:
 
 **Typed messages show "Couldn't play on the speakers" with "Invalid options" in the tooltip.** Your engine doesn't accept the `tts_voice` or `tts_language` you set. Clear them to use the engine's defaults.
 
-**Playback starts late.** Set `transcoding: auto` with the speaker profile that matches your speakers, and adjust `playback_start_delay`. The log line *Processed Voice Announcement upload* shows how long each step took.
+**Playback starts late.** With `transcoding: always`, the default, the integration connects to the speakers while it converts the message, so most of the wait is the speaker's own: HomePods take about 2.5 seconds. Set the log level of `custom_components.voice_announcement` to `debug` to see how long each step took, from opening the microphone to the speaker starting and stopping.
 
 **Errors mentioning ffmpeg or ffprobe.** Install them where Home Assistant runs. Home Assistant OS and the official containers already include them.
 
