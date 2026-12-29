@@ -1,6 +1,6 @@
 # Voice Announcement para Home Assistant
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+[![Home Assistant 2026.12.2+](https://img.shields.io/badge/Home%20Assistant-2026.12.2%2B-41BDF5.svg)](https://www.home-assistant.io/blog/2026/12/11/critical-security-update-in-home-assistant-2026-12-2/)
 [![Validate](https://github.com/Cheerpipe/ha-voice-announcement/actions/workflows/validate.yml/badge.svg)](https://github.com/Cheerpipe/ha-voice-announcement/actions/workflows/validate.yml)
 [![Release](https://img.shields.io/github/v/release/Cheerpipe/ha-voice-announcement)](https://github.com/Cheerpipe/ha-voice-announcement/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -28,23 +28,24 @@ Háblale a tu casa. Presiona un botón en tu dashboard y di algo, o escribe un m
 
 ## Requisitos
 
-- Home Assistant 2026.6 o superior.
+- Home Assistant 2026.12.2 o superior. Las versiones anteriores no son compatibles porque tienen [vulnerabilidades de seguridad críticas](https://www.home-assistant.io/blog/2026/12/11/critical-security-update-in-home-assistant-2026-12-2/).
 - `ffmpeg` y `ffprobe`. Ya vienen incluidos en Home Assistant OS y en las imágenes de contenedor oficiales.
 - Un navegador o la app de Home Assistant con acceso al micrófono. Los navegadores solo permiten el micrófono en páginas **HTTPS** (o en `http://localhost`), así que abre Home Assistant por su dirección HTTPS.
 - Para mensajes escritos: cualquier integración de texto a voz, como Home Assistant Cloud, Google Translate o Piper.
 
 ## Instalación
 
-### HACS (recomendado)
+### Marketplace (recomendado)
 
-[![Abre tu instancia de Home Assistant y este repositorio en HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Cheerpipe&repository=ha-voice-announcement&category=integration)
+[![Abre tu instancia de Home Assistant y este repositorio en el Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Cheerpipe&repository=ha-voice-announcement&category=integration)
 
-1. En HACS, abre el menú de la esquina superior derecha y elige **Repositorios personalizados**.
-2. Agrega `https://github.com/Cheerpipe/ha-voice-announcement` con el tipo **Integración**.
-3. Busca **Voice Announcement**, descárgalo y reinicia Home Assistant.
-4. Ve a **Ajustes → Dispositivos y servicios → Añadir integración** y agrega **Voice Announcement**.
+1. En Home Assistant, ve a **Ajustes → Marketplace** y elige **Añadir desde enlace**.
+2. Escribe `https://github.com/Cheerpipe/ha-voice-announcement` y confirma. Si aún no conectaste GitHub, el Marketplace te pedirá hacerlo.
+3. Abre **Voice Announcement** en la lista y pulsa **Instalar**.
+4. Reinicia Home Assistant si te lo pide.
+5. Ve a **Ajustes → Dispositivos y servicios → Añadir integración** y agrega **Voice Announcement**.
 
-### Manual
+### Manual (alternativa)
 
 1. Copia `custom_components/voice_announcement` dentro de la carpeta `custom_components` de tu configuración de Home Assistant.
 2. Reinicia Home Assistant y agrega la integración desde **Ajustes → Dispositivos y servicios**.
