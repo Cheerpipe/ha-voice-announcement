@@ -331,8 +331,8 @@ La integración agrega un dispositivo **Voice Announcement** con estas entidades
 | `sensor.voice_announcement_last_announcement` | Cuándo empezó el último anuncio, con su tipo, altavoces, resultado (`ok`, `partial` o `failed`) y por qué terminó. |
 | `event.voice_announcement_recording` | Dispara `recorded`, `deleted`, `cleanup` y `failed` (subida fallida). |
 | `event.voice_announcement_announcement` | Dispara `started`, `finished` y `failed`. |
-| `button.voice_announcement_clean_up_old_recordings` | Elimina las grabaciones de más de 7 días. |
-| `button.voice_announcement_delete_last_recording` | Elimina la grabación más reciente. |
+| `button.voice_announcement_clean_up_old_recordings` | Elimina las grabaciones de más de 7 días. Solo para administradores. |
+| `button.voice_announcement_delete_last_recording` | Elimina la grabación más reciente. Solo para administradores. |
 
 **Diagnóstico**: grabaciones almacenadas, espacio usado, grabación más antigua, estado de la última subida (con el motivo si falló), subidas fallidas, tiempo del último procesamiento (con lo que tardó cada paso), subidas convertidas (%), subidas en curso, última limpieza, reproducciones fallidas, y dos sensores de problema que se encienden si falta **FFmpeg** o **FFprobe**.
 

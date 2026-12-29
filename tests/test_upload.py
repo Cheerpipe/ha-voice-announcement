@@ -116,3 +116,13 @@ async def test_unload_entry(hass, setup_integration) -> None:
     """The entry unloads and removes its services."""
     assert await hass.config_entries.async_unload(setup_integration.entry_id)
     assert not hass.services.has_service(DOMAIN, "cleanup")
+
+
+async def test_upload_after_unload_is_unavailable(
+    hass, hass_client, setup_integration, wav_bytes
+) -> None:
+    """The upload view outlives the entry, and says that it can't be used."""
+    client = await hass_client()
+    assert await hass.config_entries.async_unload(setup_integration.entry_id)
+    response = await client.post(UPLOAD_URL, data=_form(wav_bytes, "media_player.x"))
+    assert response.status == 503

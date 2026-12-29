@@ -392,8 +392,8 @@ The integration adds a **Voice Announcement** device with these entities. Entity
 | `sensor.voice_announcement_last_announcement` | When the last announcement started, with its type, speakers, result (`ok`, `partial` or `failed`) and why it ended. |
 | `event.voice_announcement_recording` | Fires `recorded`, `deleted`, `cleanup` and `failed` (upload failed). |
 | `event.voice_announcement_announcement` | Fires `started`, `finished` and `failed`. |
-| `button.voice_announcement_clean_up_old_recordings` | Deletes recordings older than 7 days. |
-| `button.voice_announcement_delete_last_recording` | Deletes the newest recording. |
+| `button.voice_announcement_clean_up_old_recordings` | Deletes recordings older than 7 days. Administrators only. |
+| `button.voice_announcement_delete_last_recording` | Deletes the newest recording. Administrators only. |
 
 **Diagnostics**: stored recordings, storage used, oldest recording, last upload status (with the reason when it failed), failed uploads, last processing time (with each step's timing), transcoded uploads (%), active uploads, last cleanup, failed playbacks, and two problem sensors that turn on when **FFmpeg** or **FFprobe** is missing.
 

@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import aiohttp
 from homeassistant.components.media_player import MediaPlayerEntityFeature
-from homeassistant.core import ServiceCall
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.core import Context, ServiceCall
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
@@ -364,6 +364,33 @@ async def test_buttons_delete_and_clean_up(hass, hass_client, setup_integration,
     cleanup = hass.states.get("sensor.voice_announcement_last_cleanup")
     assert cleanup.attributes["trigger"] == "button"
     assert cleanup.attributes["deleted"] == 0
+
+
+async def test_buttons_are_for_administrators(
+    hass, hass_client, setup_integration, wav_bytes, hass_admin_user
+) -> None:
+    """Users need the same rights for the buttons as for the actions."""
+    await _upload(hass_client, wav_bytes)
+    await hass.async_block_till_done()
+    user = await hass.auth.async_create_user("Guest", group_ids=["system-users"])
+
+    async def _press(button: str, user_id: str) -> None:
+        await hass.services.async_call(
+            "button",
+            "press",
+            {"entity_id": f"button.voice_announcement_{button}"},
+            blocking=True,
+            context=Context(user_id=user_id),
+        )
+        await hass.async_block_till_done()
+
+    for button in ("clean_up_old_recordings", "delete_last_recording"):
+        with pytest.raises(Unauthorized):
+            await _press(button, user.id)
+    assert hass.states.get("sensor.voice_announcement_stored_recordings").state == "1"
+
+    await _press("delete_last_recording", hass_admin_user.id)
+    assert hass.states.get("sensor.voice_announcement_stored_recordings").state == "0"
 
 
 async def test_speaker_sensor_survives_reload(hass, setup_integration, kitchen) -> None:

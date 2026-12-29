@@ -82,7 +82,10 @@ class VoiceAnnouncementUploadView(HomeAssistantView):
 
     async def post(self, request: web.Request) -> web.Response:
         """Handle an audio upload and record its outcome."""
-        activity: VoiceAnnouncementActivity = self.hass.data[DOMAIN][DATA_ACTIVITY]
+        # Home Assistant can't remove a view, so this one outlives the integration.
+        activity: VoiceAnnouncementActivity | None = self.hass.data[DOMAIN].get(DATA_ACTIVITY)
+        if activity is None:
+            raise web.HTTPServiceUnavailable(text="Voice Announcement is not set up")
         recording_id = uuid4().hex
         try:
             return await self._async_handle_upload(request, activity, recording_id)
