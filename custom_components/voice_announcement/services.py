@@ -172,7 +172,7 @@ async def _async_play(
         recording = (
             store.latest_recording() if requested == LAST_RECORDING else store.get(requested)
         )
-        if recording is None or store.get_media_file(str(recording.get("id"))) is None:
+        if recording is None or await store.async_get_media_file(str(recording.get("id"))) is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="recording_not_found",

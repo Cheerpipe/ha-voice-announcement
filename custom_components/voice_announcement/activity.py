@@ -52,7 +52,7 @@ from .const import (
     TYPE_TTS,
     TYPE_VOICE,
 )
-from .ffmpeg import find_ffmpeg, find_ffprobe
+from .ffmpeg import find_tools
 from .storage import VoiceAnnouncementStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -128,12 +128,12 @@ class VoiceAnnouncementActivity:
 
     async def async_start(self) -> None:
         """Start listening to the store and checking the ffmpeg tools."""
-        self.check_tools()
+        await self.async_check_tools()
         self._unsubscribers.append(self.store.async_add_listener(self._handle_store_change))
         self._unsubscribers.append(
             async_track_time_interval(
                 self.hass,
-                callback(lambda _now: self.check_tools()),
+                self.async_check_tools,
                 timedelta(seconds=FFMPEG_CHECK_INTERVAL_SECONDS),
             )
         )
@@ -171,10 +171,9 @@ class VoiceAnnouncementActivity:
         job_id = self._target_jobs.get(entity_id)
         return self.jobs.get(job_id) if job_id else None
 
-    @callback
-    def check_tools(self) -> None:
+    async def async_check_tools(self, _now: datetime | None = None) -> None:
         """Refresh whether ffmpeg and ffprobe are installed."""
-        ffmpeg_path, ffprobe_path = find_ffmpeg(), find_ffprobe()
+        ffmpeg_path, ffprobe_path = await self.hass.async_add_executor_job(find_tools)
         if (ffmpeg_path, ffprobe_path) != (self.ffmpeg_path, self.ffprobe_path):
             self.ffmpeg_path, self.ffprobe_path = ffmpeg_path, ffprobe_path
             self._updated()
@@ -271,7 +270,7 @@ class VoiceAnnouncementActivity:
             "recording_id": job_id,
         }
         if status == "unavailable":
-            self.check_tools()
+            self.hass.async_create_task(self.async_check_tools(), "voice_announcement_check_tools")
         data = {
             "recording_id": job_id,
             "status": status,

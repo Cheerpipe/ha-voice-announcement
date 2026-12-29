@@ -101,7 +101,7 @@ async def test_delete_service_removes_recording(
     client = await hass_client()
     body = await (await client.post(UPLOAD_URL, data=_form(wav_bytes, "media_player.x"))).json()
     store = hass.data[DOMAIN][DATA_STORE]
-    media_file = store.get_media_file(body["recording_id"])
+    media_file = await store.async_get_media_file(body["recording_id"])
     assert media_file is not None
 
     await hass.services.async_call(

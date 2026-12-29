@@ -10,6 +10,8 @@ import shutil
 from time import perf_counter
 from typing import Any
 
+from homeassistant.core import HomeAssistant
+
 from .const import MAX_FFMPEG_SECONDS, MAX_FFPROBE_SECONDS
 from .exceptions import AudioConversionError, AudioProbeError, FFmpegUnavailableError
 
@@ -20,30 +22,23 @@ _LEVEL_VOICE_FILTER = "highpass=f=80,afftdn=nr=12:nf=-50:tn=1,loudnorm=I=-16:TP=
 
 
 def find_ffmpeg() -> str | None:
-    """Return the ffmpeg executable path if available."""
+    """Return the ffmpeg executable path if available. It reads the disk: use the executor."""
     return shutil.which("ffmpeg")
 
 
-async def async_assert_ffmpeg_available() -> None:
-    """Raise if ffmpeg is not available."""
-    if find_ffmpeg() is None:
-        raise FFmpegUnavailableError("ffmpeg executable was not found")
-
-
 def find_ffprobe() -> str | None:
-    """Return the ffprobe executable path if available."""
+    """Return the ffprobe executable path if available. It reads the disk: use the executor."""
     return shutil.which("ffprobe")
 
 
-async def async_assert_ffprobe_available() -> None:
-    """Raise if ffprobe is not available."""
-    if find_ffprobe() is None:
-        raise AudioProbeError("ffprobe executable was not found")
+def find_tools() -> tuple[str | None, str | None]:
+    """Return the ffmpeg and ffprobe paths. It reads the disk: use the executor."""
+    return find_ffmpeg(), find_ffprobe()
 
 
-async def async_probe_audio(input_path: Path) -> dict[str, Any] | None:
+async def async_probe_audio(hass: HomeAssistant, input_path: Path) -> dict[str, Any] | None:
     """Inspect the first audio stream using ffprobe when available."""
-    ffprobe = find_ffprobe()
+    ffprobe = await hass.async_add_executor_job(find_ffprobe)
     if ffprobe is None:
         raise AudioProbeError("ffprobe executable was not found")
     started = perf_counter()
@@ -105,22 +100,31 @@ async def async_probe_audio(input_path: Path) -> dict[str, Any] | None:
 
 
 async def async_convert_audio(
-    input_path: Path, output_path: Path, target: dict[str, Any], *, level_voice: bool = False
+    hass: HomeAssistant,
+    input_path: Path,
+    output_path: Path,
+    target: dict[str, Any],
+    *,
+    level_voice: bool = False,
 ) -> float | None:
     """Normalize an audio file to the requested output target and return its duration."""
     if level_voice:
         try:
-            return await _async_convert(input_path, output_path, target, _LEVEL_VOICE_FILTER)
+            return await _async_convert(hass, input_path, output_path, target, _LEVEL_VOICE_FILTER)
         except AudioConversionError as err:
             # Some ffmpeg builds lack these filters, and a quiet message is better than none.
             _LOGGER.warning("Could not level a Voice Announcement recording: %s", err)
-    return await _async_convert(input_path, output_path, target)
+    return await _async_convert(hass, input_path, output_path, target)
 
 
 async def _async_convert(
-    input_path: Path, output_path: Path, target: dict[str, Any], audio_filter: str | None = None
+    hass: HomeAssistant,
+    input_path: Path,
+    output_path: Path,
+    target: dict[str, Any],
+    audio_filter: str | None = None,
 ) -> float | None:
-    ffmpeg = find_ffmpeg()
+    ffmpeg = await hass.async_add_executor_job(find_ffmpeg)
     if ffmpeg is None:
         raise FFmpegUnavailableError("ffmpeg executable was not found")
 

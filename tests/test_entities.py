@@ -107,8 +107,8 @@ async def test_entities_are_renamed_in_place(hass, setup_integration, entity_id)
 
 async def test_missing_ffmpeg_is_reported(hass, setup_integration) -> None:
     """The problem sensor turns on when ffmpeg disappears."""
-    with patch("custom_components.voice_announcement.activity.find_ffmpeg", return_value=None):
-        hass.data[DOMAIN][DATA_ACTIVITY].check_tools()
+    with patch("custom_components.voice_announcement.ffmpeg.find_ffmpeg", return_value=None):
+        await hass.data[DOMAIN][DATA_ACTIVITY].async_check_tools()
         await hass.async_block_till_done()
     assert hass.states.get("binary_sensor.voice_announcement_ffmpeg").state == "on"
 
@@ -171,10 +171,10 @@ async def test_processing_phase_shows_targets(
     probing = asyncio.Event()
     real_probe = upload_module.async_probe_audio
 
-    async def slow_probe(path):
+    async def slow_probe(hass, path):
         probing.set()
         await release.wait()
-        return await real_probe(path)
+        return await real_probe(hass, path)
 
     client = await hass_client()
     with patch.object(upload_module, "async_probe_audio", slow_probe):

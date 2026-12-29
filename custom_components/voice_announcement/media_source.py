@@ -55,7 +55,9 @@ class VoiceAnnouncementMediaSource(MediaSource):
             )
         metadata = None if store is None or not recording_id else store.get(recording_id)
         media_file = (
-            None if store is None or not recording_id else store.get_media_file(recording_id)
+            None
+            if store is None or not recording_id
+            else await store.async_get_media_file(recording_id)
         )
         if media_file is None:
             _LOGGER.debug(
@@ -95,12 +97,16 @@ class VoiceAnnouncementMediaSource(MediaSource):
         children: list[BrowseMediaSource] = []
 
         if store is not None:
-            for recording_id, metadata in sorted(
+            newest = sorted(
                 store.recordings.items(),
                 key=lambda entry: entry[1].get("created_at", ""),
                 reverse=True,
-            )[:MEDIA_BROWSE_LIMIT]:
-                if store.get_media_file(recording_id) is None:
+            )[:MEDIA_BROWSE_LIMIT]
+            media_files = await store.async_get_media_files(
+                recording_id for recording_id, _metadata in newest
+            )
+            for recording_id, metadata in newest:
+                if recording_id not in media_files:
                     continue
 
                 created_at = dt_util.parse_datetime(str(metadata.get("created_at", "")))

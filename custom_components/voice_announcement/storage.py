@@ -359,8 +359,23 @@ class VoiceAnnouncementStore:
         """Return a recording by id."""
         return self._recordings.get(recording_id)
 
-    def get_media_file(self, recording_id: str) -> Path | None:
-        """Return the normalized media file for a recording."""
+    async def async_get_media_file(self, recording_id: str) -> Path | None:
+        """Return the normalized media file for a recording, if it exists."""
+        return (await self.async_get_media_files([recording_id])).get(recording_id)
+
+    async def async_get_media_files(self, recording_ids: Iterable[str]) -> dict[str, Path]:
+        """Return the media files that exist, by recording, checking them in one executor job."""
+        paths = {
+            recording_id: path
+            for recording_id in recording_ids
+            if (path := self._media_file_path(recording_id)) is not None
+        }
+        if not paths:
+            return {}
+        return await self.hass.async_add_executor_job(self._existing_files, paths)
+
+    def _media_file_path(self, recording_id: str) -> Path | None:
+        """Return where the media file of a recording should be, without checking the disk."""
         metadata = self.get(recording_id)
         if metadata is None:
             return None
@@ -370,10 +385,7 @@ class VoiceAnnouncementStore:
             return None
 
         path = Path(media_path)
-        if not self._is_safe_child(path) or not path.is_file():
-            return None
-
-        return path
+        return path if self._is_safe_child(path) else None
 
     def build_original_file_path(self, recording_id: str, extension: str) -> Path:
         """Return the original file path for a recording."""
@@ -404,6 +416,10 @@ class VoiceAnnouncementStore:
                 self._delete_file(path)
                 deleted += 1
         return deleted
+
+    @staticmethod
+    def _existing_files(paths: dict[str, Path]) -> dict[str, Path]:
+        return {recording_id: path for recording_id, path in paths.items() if path.is_file()}
 
     def _storage_bytes(self) -> int:
         total = 0

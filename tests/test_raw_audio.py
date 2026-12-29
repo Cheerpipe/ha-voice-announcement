@@ -51,7 +51,7 @@ async def _upload(hass, hass_client, audio: bytes, **fields: str):
     response = await client.post(UPLOAD_URL, data=form)
     assert response.status == 200, await response.text()
     body = await response.json()
-    path = hass.data[DOMAIN][DATA_STORE].get_media_file(body["recording_id"])
+    path = await hass.data[DOMAIN][DATA_STORE].async_get_media_file(body["recording_id"])
     return body, await hass.async_add_executor_job(_loudness, path)
 
 

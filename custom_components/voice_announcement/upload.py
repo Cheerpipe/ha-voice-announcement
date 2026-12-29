@@ -274,7 +274,9 @@ async def async_finalize_recording_upload(
             # directory if the upload turns out to be valid.
             target = policy["transcode_target"]
             conversion = asyncio.create_task(
-                async_convert_audio(temp_path, converted_path, target, level_voice=raw_audio)
+                async_convert_audio(
+                    store.hass, temp_path, converted_path, target, level_voice=raw_audio
+                )
             )
             if activity is not None and context is not None and _parse_flag(metadata.get("play")):
                 extension = _safe_extension(target["extension"])
@@ -295,7 +297,7 @@ async def async_finalize_recording_upload(
                 early_playback.async_start()
 
         try:
-            probe = await async_probe_audio(temp_path)
+            probe = await async_probe_audio(store.hass, temp_path)
         except AudioProbeError as err:
             raise _http_error_for_probe_failure(err) from err
         probe_done = perf_counter()
@@ -454,7 +456,9 @@ async def async_finalize_recording_upload(
             media_path = store.build_media_file_path(recording_id, media_extension)
             if conversion is None:
                 conversion = asyncio.create_task(
-                    async_convert_audio(temp_path, converted_path, target, level_voice=raw_audio)
+                    async_convert_audio(
+                        store.hass, temp_path, converted_path, target, level_voice=raw_audio
+                    )
                 )
             try:
                 converted_duration = await conversion
@@ -639,7 +643,7 @@ class VoiceAnnouncementMediaView(HomeAssistantView):
         if (pending := store.pending.get(recording_id)) is not None:
             await pending.async_wait()
         metadata = store.get(recording_id) or {}
-        media_file = store.get_media_file(recording_id)
+        media_file = await store.async_get_media_file(recording_id)
 
         if media_file is None:
             _LOGGER.debug(

@@ -37,7 +37,7 @@ Talk to your house. Press a button on your dashboard and say something, or type 
 
 ### HACS (recommended)
 
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Cheerpipe&repository=voice-announcement&category=integration)
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Cheerpipe&repository=ha-voice-announcement&category=integration)
 
 1. In HACS, open the menu in the top-right corner and choose **Custom repositories**.
 2. Add `https://github.com/Cheerpipe/ha-voice-announcement` with the type **Integration**.

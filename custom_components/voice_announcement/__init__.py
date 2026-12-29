@@ -26,7 +26,6 @@ from .const import (
     MAX_STORED_RECORDINGS,
     MAX_UPLOAD_BYTES,
 )
-from .ffmpeg import async_assert_ffmpeg_available, async_assert_ffprobe_available
 from .frontend import async_register_frontend, async_unregister_frontend
 from .services import async_setup_services, async_unload_services
 from .storage import VoiceAnnouncementStore
@@ -79,28 +78,21 @@ async def _async_setup_once(hass: HomeAssistant) -> None:
         MAX_STORED_RECORDINGS,
     )
 
-    try:
-        await async_assert_ffmpeg_available()
-    except Exception as err:  # noqa: BLE001
-        _LOGGER.warning(
-            "ffmpeg is not available; uploads that need conversion will fail "
-            "until ffmpeg is installed: %s",
-            err,
-        )
-    try:
-        await async_assert_ffprobe_available()
-    except Exception as err:  # noqa: BLE001
-        _LOGGER.warning(
-            "ffprobe is not available; uploads cannot be validated until ffprobe is installed: %s",
-            err,
-        )
-
     store = VoiceAnnouncementStore(hass)
     await store.async_load()
     domain_data[DATA_STORE] = store
     domain_data[DATA_VERSION] = str((await async_get_integration(hass, DOMAIN)).version)
     activity = VoiceAnnouncementActivity(hass, store)
     await activity.async_start()
+    if activity.ffmpeg_path is None:
+        _LOGGER.warning(
+            "ffmpeg is not available; uploads that need conversion will fail "
+            "until ffmpeg is installed"
+        )
+    if activity.ffprobe_path is None:
+        _LOGGER.warning(
+            "ffprobe is not available; uploads cannot be validated until ffprobe is installed"
+        )
     domain_data[DATA_ACTIVITY] = activity
     domain_data[DATA_EARLY_PLAYBACKS] = {}
     domain_data[DATA_UPLOAD_SEMAPHORE] = asyncio.Semaphore(MAX_CONCURRENT_UPLOADS)
